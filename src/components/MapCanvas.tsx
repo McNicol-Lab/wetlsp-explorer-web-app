@@ -48,6 +48,8 @@ export interface MapCanvasProps {
   onMapReady?: (map: MapLibreMap) => void;
   children?: ReactNode;
   className?: string;
+  /** Where the metric scale bar sits; move it when a view floats a card over its corner. */
+  scalePosition?: 'bottom-left' | 'bottom-right';
 }
 
 export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function MapCanvas(
@@ -58,6 +60,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     initialBounds,
     fitKey = '',
     initialViewState,
+    scalePosition = 'bottom-left',
     interactive = true,
     pitch = 0,
     getTooltip,
@@ -124,7 +127,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle, MapCanvasProps>(function Ma
     // Bottom-right: every view overlays its own toolbar along the top edge,
     // which would otherwise cover the zoom buttons.
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
-    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), scalePosition);
 
     const overlay = new MapLibreOverlay({
       interleaved: true,

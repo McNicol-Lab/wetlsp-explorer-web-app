@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyDates } from './keyDates';
+import { keyDates, peakLabel } from './keyDates';
 
 /** A clean seasonal bump: 0.2 baseline, 0.6 peak on day 181 (2024-06-29). */
 function season(days = 366, base = 0.2, peak = 0.6) {
@@ -34,5 +34,24 @@ describe('keyDates', () => {
     expect(k.greenUp).not.toBeNull();
     expect(k.greenDown).toBeNull();
     expect(k.seasonDays).toBeNull();
+  });
+
+  it('marks a peak cut off by the end of the data (US-OWC 2023 stops on Aug 25)', () => {
+    // Still rising when the data stops: the highest value is the last day.
+    const k = keyDates(season().slice(0, 160))!;
+    expect(k.peakAtEdge).toBe('end');
+    expect(k.peak.date).toBe(k.lastDate);
+    expect(peakLabel(k)).toBe('Highest in range');
+  });
+
+  it('marks a peak cut off by the start of the data', () => {
+    const k = keyDates(season().slice(200))!;
+    expect(k.peakAtEdge).toBe('start');
+  });
+
+  it('keeps a real peak a peak', () => {
+    const k = keyDates(season())!;
+    expect(k.peakAtEdge).toBeNull();
+    expect(peakLabel(k)).toBe('Peak');
   });
 });

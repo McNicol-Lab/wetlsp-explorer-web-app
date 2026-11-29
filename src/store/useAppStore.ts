@@ -47,7 +47,7 @@ import { needsSplit, removeStaleParts, splitLargeTimeseries, SPLIT_PHASE } from 
 import { commitTimeseriesSplit } from '@/engine/commitTimeseriesSplit';
 import { releaseSite } from '@/engine/netcdf';
 import { DEFAULT_PIXEL_SAMPLE, DEFAULT_SELECTION_CAP, MAX_PIXEL_SAMPLE } from '@/engine/sql';
-import { newSeed, randomSample } from '@/lib/sampling';
+import { DEFAULT_SAMPLE_SEED, newSeed, randomSample } from '@/lib/sampling';
 import { CancelledError } from '@/lib/rpc';
 import type { BasemapId } from '@/lib/basemaps';
 import { MAX_COMPARED_REGIONS, REGION_COLORS, type Attributes, type LonLatPolygons } from '@/lib/regions';
@@ -295,7 +295,7 @@ const defaultTimeseries: TimeseriesSettings = {
   showIqr: true,
   showPixels: false,
   showKeyDates: true,
-  sampleSeed: newSeed(),
+  sampleSeed: DEFAULT_SAMPLE_SEED,
 };
 
 const IDLE_INGEST = { active: false, progress: null, controller: null, queue: null };

@@ -35,7 +35,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       className={clsx(
         'inline-flex items-center justify-center font-medium whitespace-nowrap select-none',
-        'transition-[background-color,border-color,color] duration-150 ease-[var(--ease-calm)]',
+        // Press feedback: a slight scale-down so the click registers instantly.
+        'transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-calm)] active:scale-[0.97]',
         'disabled:opacity-45 disabled:pointer-events-none',
         sizeClasses[size],
         variant === 'primary' &&

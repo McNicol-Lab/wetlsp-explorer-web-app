@@ -21,6 +21,7 @@ import { canvasToBlob, copyImage } from '@/lib/figure';
 import { FigureMenu } from '@/components/FigureMenu';
 import type { CatalogSite } from '@/lib/types';
 import { nearestPixelIndex } from '@/lib/pixelPicking';
+import { EDGE_POINTS } from './keyDates';
 
 interface MapSite {
   siteId: string;
@@ -165,11 +166,15 @@ export function OverviewView() {
         getPosition: (d) => [d.lon, d.lat],
         getText: (d) => d.siteId,
         getSize: 11,
-        getPixelOffset: [0, -14],
-        getColor: dark ? [232, 236, 242, 235] : [20, 24, 31, 235],
-        outlineWidth: 3,
-        outlineColor: dark ? [11, 15, 20, 220] : [255, 255, 255, 230],
-        fontSettings: { sdf: true },
+        getPixelOffset: [0, -18],
+        getColor: dark ? [232, 236, 242, 255] : [20, 24, 31, 255],
+        // A solid label chip reads on any basemap or pixel fill; an SDF
+        // outline at 11px smeared into the hatched footprint.
+        background: true,
+        getBackgroundColor: dark ? [18, 24, 33, 235] : [255, 255, 255, 240],
+        backgroundPadding: [5, 2, 5, 2],
+        fontFamily: 'Inter, system-ui, sans-serif',
+        fontWeight: 600,
         characterSet: 'auto',
         pickable: false,
       }),
@@ -223,6 +228,7 @@ export function OverviewView() {
     <div className="flex h-full flex-col">
       <MapCanvas
         ref={mapRef}
+        scalePosition="bottom-right"
         basemap={basemap}
         dark={dark}
         layers={layers}
@@ -310,7 +316,7 @@ function SiteInsightCard() {
   const candidates = state?.geometry?.pixelId ?? null;
   const SAMPLE = 100;
 
-  const spark = useAsyncData<{ x: number[]; y: number[]; pixels: number; peak: number } | null>(
+  const spark = useAsyncData<{ x: number[]; y: number[]; pixels: number; peak: number; peakAtEnd: boolean; lastDate: string } | null>(
     async ({ signal, onProgress }) => {
       if (!manifest || !series || year === null) return null;
       const { ids } = await samplePixelIds(manifest, [year], [series], SAMPLE, { signal, onProgress, seed: 7, candidates });
@@ -323,6 +329,9 @@ function SiteInsightCard() {
         y: pts.map((r) => r.mean),
         pixels: ids.length,
         peak: Math.max(...pts.map((r) => r.mean)),
+        // Highest value in the last few days: the data stops before the peak.
+        peakAtEnd: pts.slice(-EDGE_POINTS).some((r) => r.mean === Math.max(...pts.map((p) => p.mean))),
+        lastDate: pts[pts.length - 1].date.slice(0, 10),
       };
     },
     [manifest?.siteId, series, year, candidates],
@@ -371,7 +380,14 @@ function SiteInsightCard() {
       <div className="mt-3 rounded-[10px] bg-[var(--bg-sunken)] px-2.5 pb-1.5 pt-2">
         <div className="flex items-baseline justify-between text-[11px] text-[var(--text-muted)]">
           <span>{year !== null && series ? `${series} EVI · ${year}` : 'EVI'}</span>
-          {spark.data && <span className="tabular-nums">peak <b className="font-medium text-[var(--text)]">{spark.data.peak.toFixed(2)}</b></span>}
+          {spark.data && (
+            <span
+              className="tabular-nums"
+              title={spark.data.peakAtEnd ? `The data stops on ${spark.data.lastDate} while EVI is still near its high, so this is not the seasonal peak.` : undefined}
+            >
+              {spark.data.peakAtEnd ? 'highest so far' : 'peak'} <b className="font-medium text-[var(--text)]">{spark.data.peak.toFixed(2)}</b>
+            </span>
+          )}
         </div>
         <div className="h-[46px]">
           {spark.data ? (

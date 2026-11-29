@@ -4,6 +4,13 @@
  * given seed always reproduces the same pixels.
  */
 
+/**
+ * The seed a session starts with. Fixed, so the same site plots the same
+ * pixels (and the same key dates) every time the app opens, and a figure can
+ * be reproduced from the seed printed in its caption.
+ */
+export const DEFAULT_SAMPLE_SEED = 42;
+
 /** A fresh 32-bit seed. */
 export function newSeed(): number {
   return (Math.random() * 0x1_0000_0000) >>> 0;

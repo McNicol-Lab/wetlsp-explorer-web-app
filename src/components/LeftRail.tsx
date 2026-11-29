@@ -113,7 +113,7 @@ export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
           </button>
         ) : (
           siteOrder.length > SEARCH_ABOVE && (
-            <label className="mb-1 flex h-7 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2 text-[12px] text-[var(--text-muted)] focus-within:border-[var(--border-strong)]">
+            <label className="mb-1 flex h-7 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2 text-[12px] text-[var(--text-muted)] focus-within:border-[var(--accent)]">
               <Search size={12} />
               <input
                 value={query}

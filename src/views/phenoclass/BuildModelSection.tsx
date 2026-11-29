@@ -226,9 +226,17 @@ function YearTable({ checked, loading }: { checked: Inspection | null; loading: 
     );
   }
   if (!checked) return null;
+  // The grid is nearly always the same for every year; then it is one line
+  // under the table instead of a column that pushes the table past its card.
+  const gridOf = (y: (typeof checked.years)[number]) =>
+    `${y.width ? `${y.width}×${y.height}` : '—'}${y.epsg ? ` · EPSG:${y.epsg}` : ''}`;
+  const grids = new Set(checked.years.map(gridOf));
+  const sharedGrid = grids.size === 1 ? [...grids][0] : null;
+  const flagged = checked.years.filter((y) => !y.ok && y.statusCounts && y.problems.length);
   return (
+    <div className="space-y-1.5">
     <div className="overflow-x-auto rounded-md border border-[var(--border)]">
-      <table className="w-full text-[12px] tabular-nums">
+      <table className="w-full whitespace-nowrap text-[12px] tabular-nums">
         <thead className="bg-[var(--bg-sunken)] text-[var(--text-faint)]">
           <tr>
             <th className="px-2 py-1.5 text-left font-medium">Year</th>
@@ -244,7 +252,7 @@ function YearTable({ checked, loading }: { checked: Inspection | null; loading: 
             <th className="px-2 py-1.5 text-right font-medium" title={STATUS_LABELS[STATUS.NO_PRODUCT]}>
               No data
             </th>
-            <th className="px-2 py-1.5 text-left font-medium">Grid</th>
+            {!sharedGrid && <th className="px-2 py-1.5 text-left font-medium">Grid</th>}
           </tr>
         </thead>
         <tbody>
@@ -270,14 +278,18 @@ function YearTable({ checked, loading }: { checked: Inspection | null; loading: 
                   {y.problems.join(' ')}
                 </td>
               )}
-              <td className="px-2 py-1.5 text-[var(--text-muted)]">
-                {y.width ? `${y.width}×${y.height}` : '—'}
-                {y.epsg ? ` · EPSG:${y.epsg}` : ''}
-              </td>
+              {!sharedGrid && <td className="px-2 py-1.5 text-[var(--text-muted)]">{gridOf(y)}</td>}
             </tr>
           ))}
         </tbody>
       </table>
+    </div>
+      {sharedGrid && <p className="text-[11.5px] text-[var(--text-faint)]">Grid {sharedGrid}, the same in every year.</p>}
+      {flagged.map((y) => (
+        <p key={y.year} className="text-[11.5px] leading-snug text-red-600 dark:text-red-400">
+          {y.year}: {y.problems.join(' ')}
+        </p>
+      ))}
     </div>
   );
 }
