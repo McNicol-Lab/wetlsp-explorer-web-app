@@ -18,6 +18,8 @@ import { Button, Card, Chip, EmptyState, Field, Segmented, Slider, Toggle } from
 import { useActiveSite, useAppStore } from '@/store/useAppStore';
 import { ErrorPanel, LoadingPanel, useAsyncData, useBasemap, useDark } from './shared';
 import { PhenoSeason } from './PhenoSeason';
+import { describeState, layerStateOf, useLayerAvailability } from '@/lib/layerAvailability';
+import clsx from 'clsx';
 import { DEFAULT_CELL_BUDGET, getNetcdfInfo, intersectLayers, readRaster } from '@/engine/netcdf';
 import { makeColorScale, rampToCssGradient, type ColorScale } from '@/lib/colorscales';
 import { rasterDomain, rasterToCanvas } from '@/lib/raster';
@@ -123,6 +125,12 @@ export function PhenometricsView() {
   // keepPrevious can show the preceding layer while a new request is running.
   // Palette, legend, tooltip and export names must describe that same data.
   const displayedLayer = rasters.data?.find((p) => p.slice)?.slice?.layer ?? layer;
+  const constantValue = useMemo(() => {
+    const live = (rasters.data ?? []).map((p) => p.slice).filter((sl): sl is RasterSlice => !!sl && sl.finiteCount > 0);
+    if (live.length === 0) return null;
+    const v = live[0].min;
+    return live.every((sl) => sl.min === v && sl.max === v) ? v : null;
+  }, [rasters.data]);
 
   const scales = useMemo(() => {
     if (!layer || !domains || !rasters.data) return null;
@@ -404,6 +412,7 @@ export function PhenometricsView() {
           probe={probe}
           panelYear={probe ? (rasters.data?.[probe.panel]?.year ?? null) : null}
           synced={ph.syncScale && renderedPanels > 1}
+          constant={constantValue}
         />
       )}
     </div>
@@ -515,16 +524,31 @@ function Panel({
 /* ---------------------------------------------------------------- legend */
 
 function LegendBar({
-  layer, scale, probe, panelYear, synced,
+  layer, scale, probe, panelYear, synced, constant,
 }: {
   layer: string;
   scale: ColorScale;
   probe: (Probe & { panel: number }) | null;
   panelYear: number | null;
   synced: boolean;
+  /** Every valid cell in every rendered panel holds this one value. */
+  constant: number | null;
 }) {
   const info = layerInfo(layer);
   const ticks = scale.ticks(scale.discrete ? 4 : 5);
+
+  if (constant !== null) {
+    return (
+      <div className="flex items-center gap-3 border-t border-[var(--border)] px-4 py-2.5 text-[12px]">
+        <span className="h-3.5 w-3.5 rounded-[4px] border border-[var(--border)]" style={{ background: scale.hex(constant) }} />
+        <span>
+          <b className="font-medium">{layer}</b>: every valid cell is <b className="font-medium tabular-nums">{formatValue(constant, 4)}</b>
+          {info.units && info.units !== 'unitless' ? ` ${info.units}` : ''}
+        </span>
+        <span className="text-[var(--text-muted)]">No variation, so there is no colour scale to read.</span>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--border)] px-4 py-2.5">
@@ -618,6 +642,14 @@ export function PhenometricsInspector() {
     return [...known, ...shared.filter((l) => !LAYER_ORDER.includes(l)).sort()];
   }, [infos.data]);
 
+  // What each layer actually holds in each selected site-year.
+  const targets = useMemo(
+    () => ph.panels.flatMap((p) => (sites[p.siteId]?.manifest ? [{ manifest: sites[p.siteId].manifest, year: p.year }] : [])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ph.panels.map((p) => `${p.siteId}:${p.year}`).join('|'), sites],
+  );
+  const layerStates = useLayerAvailability(targets, available);
+
   const varByName = useMemo(() => {
     const m = new Map<string, { units: string; longName: string }>();
     for (const v of infos.data?.[0]?.variables ?? []) {
@@ -701,15 +733,19 @@ export function PhenometricsInspector() {
             const info = layerInfo(name);
             const attrs = varByName.get(name);
             const active = ph.layer === name;
+            const perPanel = targets.map((t) => ({ t, st: layerStateOf(layerStates, t.manifest.siteId, t.year, name) }));
+            const known = perPanel.filter((x) => x.st);
+            const allEmpty = known.length === targets.length && known.length > 0 && known.every((x) => x.st!.kind === 'empty');
             return (
               <li key={name}>
                 <button
                   onClick={() => update({ layer: name })}
-                  className={
-                    active
-                      ? 'flex w-full items-start gap-2 rounded-[9px] bg-[var(--bg-hover)] px-2 py-1.5 text-left'
-                      : 'flex w-full items-start gap-2 rounded-[9px] px-2 py-1.5 text-left hover:bg-[var(--bg-hover)]'
-                  }
+                  title={allEmpty ? `${name} has no valid cells in the selected site-years` : undefined}
+                  className={clsx(
+                    'flex w-full items-start gap-2 rounded-[9px] px-2 py-1.5 text-left',
+                    active ? 'bg-[var(--bg-hover)]' : 'hover:bg-[var(--bg-hover)]',
+                    allEmpty && !active && 'opacity-55',
+                  )}
                 >
                   <span
                     className="mt-[3px] h-3 w-3 shrink-0 rounded-[3px] border border-[var(--border)]"
@@ -732,6 +768,26 @@ export function PhenometricsInspector() {
                         {info.scale !== 1 && ` · scale ${info.scale}`}
                       </span>
                     )}
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {perPanel.map(({ t, st }) => {
+                        const label = targets.length > 1 ? `${t.manifest.siteId} ${t.year}` : String(t.year);
+                        const words = describeState(st);
+                        return (
+                          <span
+                            key={`${t.manifest.siteId}${t.year}`}
+                            className={clsx(
+                              'rounded-[5px] px-1.5 py-px text-[10px] font-medium tabular-nums',
+                              !st ? 'bg-[var(--bg-sunken)] text-[var(--text-faint)]'
+                                : words ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                                : 'bg-[var(--pale)] text-[var(--accent)]',
+                            )}
+                            title={!st ? 'Checking…' : st.kind === 'varying' ? `${formatCount(st.cells)} valid cells, ${formatValue(st.min, 3)} to ${formatValue(st.max, 3)}` : st.kind === 'constant' ? `Every one of ${formatCount(st.cells)} valid cells is ${st.value}: nothing to compare on a colour scale` : 'No valid cells: every cell is a fill value'}
+                          >
+                            {label} · {!st ? '…' : words ?? (st.kind === 'varying' ? `${formatCount(st.cells)} cells` : '')}
+                          </span>
+                        );
+                      })}
+                    </span>
                   </span>
                 </button>
               </li>

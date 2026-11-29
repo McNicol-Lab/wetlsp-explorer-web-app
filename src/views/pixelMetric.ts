@@ -6,6 +6,7 @@
  * as the Phenometrics view draws them). Fill values stay NaN: a pixel with no
  * estimate is shown as missing, never as zero.
  */
+import { create } from 'zustand';
 import { readRaster, MAX_CELL_BUDGET } from '@/engine/netcdf';
 import type { PixelGeometry, RasterSlice, SiteManifest } from '@/lib/types';
 
@@ -107,3 +108,19 @@ export function percentileOf(sorted: Float32Array | Float64Array, v: number): nu
 export function sortedFinite(values: Float32Array): Float32Array {
   return values.filter((v) => Number.isFinite(v)).sort();
 }
+
+/** Layers a pixel can be coloured by, when its year's NetCDF holds them. */
+export const PIXEL_LAYERS = ['OGI', '50PCGI', 'OGMx', 'Peak', 'OGD', '50PCGD', 'OGMn', 'EVImax', 'EVIamp', 'EVIarea', 'NumCycles'];
+
+/** What colours the Pixel Map and which year it is compared with; shared by the map and its details panel. */
+export const usePixelMetric = create<{
+  metric: string;
+  compareYear: number | null;
+  setMetric: (m: string) => void;
+  setCompareYear: (y: number | null) => void;
+}>((set) => ({
+  metric: 'evi',
+  compareYear: null,
+  setMetric: (metric) => set({ metric }),
+  setCompareYear: (compareYear) => set({ compareYear }),
+}));

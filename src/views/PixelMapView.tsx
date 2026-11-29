@@ -13,7 +13,6 @@ import {
   Eraser, LassoSelect, MapPin, MousePointer2, Send, Shapes, Shuffle, Square, Upload,
   Columns2,
 } from 'lucide-react';
-import clsx from 'clsx';
 import { MapCanvas, type MapCanvasHandle } from '@/components/MapCanvas';
 import { MetricBubble } from '@/components/viz/MetricBubble';
 import { Button, Card, Chip, EmptyState, Field, Segmented, Slider } from '@/components/ui';
@@ -23,9 +22,10 @@ import { ErrorPanel, seriesColor, useAsyncData, useBasemap, useDark } from './sh
 import { getPixelMeans, getPixelTrace, pixelsInPolygon } from '@/engine/queries';
 import { nearestPixelIndex } from '@/lib/pixelPicking';
 import { pixelIndex } from '@/lib/pixelIndex';
-import { GREENNESS_RAMP, makeColorScale, rampToCssGradient, sampleRamp } from '@/lib/colorscales';
+import { GREENNESS_RAMP, makeColorScale, sampleRamp } from '@/lib/colorscales';
 import { ClipExtension } from '@deck.gl/extensions';
-import { percentileOf, readPixelLayer, sortedFinite, type PixelLayerValues } from './pixelMetric';
+import { percentileOf, readPixelLayer, sortedFinite, usePixelMetric, type PixelLayerValues } from './pixelMetric';
+import { CompareYears, LayersCard, MetricLegend } from './MapLayerPanel';
 import { layerInfo } from '@/lib/layers';
 import { compositeCanvas, downloadBlob, downloadCsv, exportBackground, timestampedName } from '@/lib/export';
 import { canvasToBlob, copyImage } from '@/lib/figure';
@@ -60,9 +60,10 @@ export function PixelMapView() {
   // On by default: per-pixel means come from the prepared year tables, so
   // colouring the cloud costs nothing once the site has loaded.
   // What colours the pixels: nothing, mean EVI, or a NetCDF phenometric layer.
-  const [metric, setMetric] = useState<string>('evi');
+  const metric = usePixelMetric((s) => s.metric);
   const colorByEvi = metric === 'evi';
-  const [compareYear, setCompareYear] = useState<number | null>(null);
+  const compareYear = usePixelMetric((s) => s.compareYear);
+  const setCompareYear = usePixelMetric((s) => s.setCompareYear);
   const [divider, setDivider] = useState(0.5);
   const [clipLon, setClipLon] = useState<number | null>(null);
   const [hexRadius, setHexRadius] = useState(24);
@@ -500,6 +501,18 @@ export function PixelMapView() {
       className="relative h-full w-full card overflow-hidden"
     >
       <DrawOverlay tool={tool} map={map} onShape={finishShape} />
+      {!mode3d && metric !== 'none' && (
+        <MetricLegend
+          label={isLayer ? metric : `mean ${ts.series[0] ?? 'spline'} EVI`}
+          years={comparing ? `${yearA} | ${compareYear}` : String(yearA ?? '')}
+          domain={domain}
+          scale={scale}
+          units={isLayer ? layerInfo(metric).units : ''}
+          missing={missingA}
+          loading={(isLayer && layerA.loading) || (comparing && valuesB.loading)}
+          error={isLayer ? layerA.error : null}
+        />
+      )}
       {comparing && colorsB && (
         <SwipeDivider value={divider} onChange={setDivider} left={String(yearA)} right={String(compareYear)} />
       )}
@@ -570,36 +583,16 @@ export function PixelMapView() {
               { value: '3d', label: 'Skyline' },
             ]}
           />
-          <label className="flex h-7 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] pl-2 text-[12px] text-[var(--text-muted)]" title="What colours the pixels">
-            <span className="h-2 w-2 rounded-full" style={{ background: metric === 'none' ? 'var(--text-faint)' : 'var(--accent)' }} />
-            <select
-              aria-label="Pixel colour metric"
-              value={metric}
-              onChange={(e) => setMetric(e.target.value)}
-              className="h-full cursor-pointer bg-transparent pr-2 font-medium text-[var(--text)] outline-none"
-            >
-              <option value="none">Plain</option>
-              <option value="evi" disabled={!site.manifest.timeseries}>Mean EVI</option>
-              {ncYears.length > 0 && (
-                <optgroup label="Phenometrics">
-                  {PIXEL_LAYERS.map((l) => <option key={l} value={l}>{l}</option>)}
-                </optgroup>
-              )}
-            </select>
-          </label>
-          {metric !== 'none' && !mode3d && compareChoices.length > 0 && (
-            <label className={clsx('flex h-7 items-center gap-1.5 rounded-md border pl-2 text-[12px]', comparing ? 'border-[var(--accent)] bg-[var(--pale)] text-[var(--accent)]' : 'border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-muted)]')} title="Compare the same metric between two years with a swipe divider">
-              <Columns2 size={13} />
-              <select
-                aria-label="Compare with year"
-                value={comparing ? String(compareYear) : ''}
-                onChange={(e) => setCompareYear(e.target.value ? Number(e.target.value) : null)}
-                className="h-full cursor-pointer bg-transparent pr-2 font-medium text-[var(--text)] outline-none"
-              >
-                <option value="">Compare</option>
-                {compareChoices.map((y) => <option key={y} value={y}>{yearA} vs {y}</option>)}
-              </select>
-            </label>
+          {!mode3d && metric !== 'none' && compareChoices.length > 0 && site && (
+            <CompareYears
+              manifest={site.manifest}
+              metric={metric}
+              isLayer={isLayer}
+              yearA={yearA}
+              choices={compareChoices}
+              value={comparing ? compareYear : null}
+              onChange={setCompareYear}
+            />
           )}
           <FigureMenu actions={figureActions} />
         </div>
@@ -622,29 +615,7 @@ export function PixelMapView() {
             {formatCount(selection.length)} selected
           </Chip>
         )}
-        {metric !== 'none' && domain && (
-          <Chip
-            className="bg-[var(--bg-elevated)]"
-            title={`${isLayer ? `${metric}: ${layerInfo(metric).description}` : `Mean ${ts.series[0] ?? 'spline'} EVI`} · colour range is the 2–98th percentile; values beyond it take the end colours${comparing ? ' · one scale for both years' : ''}`}
-          >
-            <span className="text-[var(--text-muted)]">{isLayer ? metric : 'mean EVI'} {comparing ? `${yearA} | ${compareYear}` : yearA}</span>
-            <span className="tabular-nums">{formatValue(domain[0], isLayer && !scale?.discrete ? 0 : 2)}</span>
-            <span
-              className="h-2 w-16 rounded-full"
-              style={{ background: scale ? rampToCssGradient(scale.stops, scale.discrete) : rampToCssGradient(GREENNESS_RAMP) }}
-            />
-            <span className="tabular-nums">{formatValue(domain[1], isLayer && !scale?.discrete ? 0 : 2)}</span>
-            {isLayer && layerInfo(metric).units && <span className="text-[var(--text-faint)]">{layerInfo(metric).units}</span>}
-          </Chip>
-        )}
-        {metric !== 'none' && missingA > 0 && (
-          <Chip className="bg-[var(--bg-elevated)]" title="Pixels with no estimate for this metric are drawn light grey, never as zero">
-            <span className="h-2 w-2 rounded-full" style={{ background: 'rgb(186 192 186)' }} />
-            {formatCount(missingA)} no estimate
-          </Chip>
-        )}
-        {isLayer && layerA.loading && <Chip className="bg-[var(--bg-elevated)]">Reading {metric}…</Chip>}
-        {isLayer && layerA.error && <Chip tone="danger" title={layerA.error}>{metric} unavailable</Chip>}
+
         {regions.length > 0 && !mode3d && (
           <Chip title="Regions on this site (compared / total)">
             <Shapes size={11} />
@@ -915,6 +886,7 @@ export function PixelMapInspector() {
       </Card>
       )}
 
+      <LayersCard />
       <Card
         title="Selection"
         subtitle={
@@ -1040,8 +1012,6 @@ function PixelFacts({ geometry, pixelId }: { geometry: PixelGeometry; pixelId: n
 /** Pixels with no value for the metric: grey and lighter, never coloured as zero. */
 const MISSING_RGBA = [186, 192, 186, 120];
 
-/** Layers a pixel can be coloured by, when its year's NetCDF holds them. */
-const PIXEL_LAYERS = ['OGI', '50PCGI', 'OGMx', 'Peak', 'OGD', '50PCGD', 'OGMn', 'EVImax', 'EVIamp', 'EVIarea', 'NumCycles'];
 
 function meansToArray(means: Map<number, number>, geometry: PixelGeometry): Float32Array {
   const out = new Float32Array(geometry.pixelId.length).fill(NaN);
