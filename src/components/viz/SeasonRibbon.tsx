@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import clsx from 'clsx';
-import type { KeyDates } from '@/views/keyDates';
+import { peakLabel, type KeyDates } from '@/views/keyDates';
 
 const DAY = 86_400_000;
 const ms = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
@@ -45,7 +45,7 @@ export function SeasonRibbon({
 
   const bounds: Boundary[] = [
     kd.greenUp && { key: 'up', label: 'Green-up', date: kd.greenUp.date, value: kd.greenUp.value },
-    { key: 'peak', label: 'Peak', date: kd.peak.date, value: kd.peak.value },
+    { key: 'peak', label: peakLabel(kd), date: kd.peak.date, value: kd.peak.value },
     kd.greenDown && { key: 'down', label: 'Green-down', date: kd.greenDown.date, value: kd.greenDown.value },
   ].filter(Boolean) as Boundary[];
 
@@ -70,7 +70,7 @@ export function SeasonRibbon({
         </span>
         <span className="tabular-nums">
           {length !== null ? <><b className="font-medium text-[var(--text)]">{length} d</b> green-up → green-down · </> : null}
-          amplitude <b className="font-medium text-[var(--text)]">{kd.amplitude.toFixed(3)}</b>
+          amplitude <b className="font-medium text-[var(--text)]">{kd.peakAtEdge ? '≥ ' : ''}{kd.amplitude.toFixed(3)}</b>
         </span>
       </div>
       <div className="relative h-[18px]" role="img" aria-label={`Season ribbon: ${bounds.map((b) => `${b.label} ${b.date}`).join(', ')}`}>

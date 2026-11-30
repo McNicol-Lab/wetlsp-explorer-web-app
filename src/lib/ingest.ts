@@ -250,11 +250,31 @@ async function copyToOpfs(
     return size;
   }
   let written = 0;
+  // Network chunks are ~64 KB, and each OPFS write is a round trip to the
+  // browser's storage process; batching them into 4 MB writes kept storage
+  // at network speed instead of costing up to a third of it.
+  const BLOCK = 4 * 1024 * 1024;
+  let block = new Uint8Array(BLOCK);
+  let used = 0;
   const counter = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       written += chunk.byteLength;
       onBytes(chunk.byteLength);
-      controller.enqueue(chunk);
+      let off = 0;
+      while (off < chunk.byteLength) {
+        const n = Math.min(BLOCK - used, chunk.byteLength - off);
+        block.set(chunk.subarray(off, off + n), used);
+        used += n;
+        off += n;
+        if (used === BLOCK) {
+          controller.enqueue(block);
+          block = new Uint8Array(BLOCK);
+          used = 0;
+        }
+      }
+    },
+    flush(controller) {
+      if (used > 0) controller.enqueue(block.subarray(0, used));
     },
   });
   await writeSiteFile(siteId, entry.path, (await openEntry(entry)).pipeThrough(counter), signal);
@@ -451,19 +471,39 @@ export async function ingestEntries(
         detail,
         bytes: { done: Math.min(done, total), total },
       });
-    for (const entry of entries) {
-      if (opts.signal?.aborted) throw new Error('Import cancelled.');
-      report(entry.path);
-      bytesWritten += await copyWithRetry(
-        siteId,
-        entry,
-        (n) => {
-          done += n;
-          report(entry.path);
-        },
-        opts.signal,
-      );
-    }
+    // A few files at once, largest first: the big time series starts at once
+    // and the small files' per-request latency hides behind it instead of
+    // adding up one after another. Progress names the largest file in flight.
+    const queue = [...entries].sort((a, b) => b.size - a.size);
+    const active = new Set<IngestEntry>();
+    const current = () => [...active].sort((a, b) => b.size - a.size)[0]?.path ?? '';
+    let failedEarly = false;
+    const worker = async () => {
+      for (let entry = queue.shift(); entry && !failedEarly; entry = queue.shift()) {
+        if (opts.signal?.aborted) throw new Error('Import cancelled.');
+        active.add(entry);
+        report(current());
+        try {
+          bytesWritten += await copyWithRetry(
+            siteId,
+            entry,
+            (n) => {
+              done += n;
+              report(current());
+            },
+            opts.signal,
+          );
+        } catch (err) {
+          failedEarly = true; // the other workers start no new files
+          throw err;
+        } finally {
+          active.delete(entry);
+        }
+      }
+    };
+    const results = await Promise.allSettled(Array.from({ length: Math.min(3, queue.length) }, worker));
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) throw failed.reason;
   };
   try {
     await copyAll(toCopy);

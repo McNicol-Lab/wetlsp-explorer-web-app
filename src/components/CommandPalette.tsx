@@ -149,7 +149,7 @@ export function CommandPalette() {
       { id: 'figure:copy', title: 'Copy the current figure to the clipboard', group: 'Export', hint: '⌘⇧C', run: () => void runFigureAction('copy') },
       { id: 'figure:caption', title: 'Copy a caption for the current figure', group: 'Export', run: () => void runFigureAction('caption') },
       ...(useAppStore.getState().samples.length
-        ? [{ id: 'samples:download', title: 'Download the sample sites', group: 'Data', run: () => void useAppStore.getState().installSamples() }]
+        ? [{ id: 'samples:download', title: 'Download all sample sites', group: 'Data', run: () => void useAppStore.getState().installSamples() }]
         : []),
       { id: 'settings:storage', title: 'Manage storage and sample sites', group: 'Data', run: () => useAppStore.getState().setSettingsOpen(true) },
       {

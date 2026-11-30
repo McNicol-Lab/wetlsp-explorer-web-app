@@ -35,12 +35,12 @@ import {
 } from '@/engine/queries';
 import { DEFAULT_PIXEL_SAMPLE, MAX_PIXEL_SAMPLE } from '@/engine/sql';
 import { downloadBlob, downloadCsv, exportBackground, timestampedName } from '@/lib/export';
-import { copyImage } from '@/lib/figure';
+import { copyImage, elementToBlob } from '@/lib/figure';
 import { formatCount, isoFromMs } from '@/lib/format';
-import { newSeed } from '@/lib/sampling';
+import { DEFAULT_SAMPLE_SEED, newSeed } from '@/lib/sampling';
 import type { DailySummaryRow } from '@/lib/types';
 import { pixelLines, type PixelLine } from './timeseriesPlot';
-import { keyDates, type KeyDates } from './keyDates';
+import { keyDates, peakLabel, type KeyDates } from './keyDates';
 import { SeasonRibbon } from '@/components/viz/SeasonRibbon';
 import { YearMultiples } from '@/components/viz/YearMultiples';
 import { CalendarHeatmap } from '@/components/viz/CalendarHeatmap';
@@ -244,6 +244,7 @@ export function TimeSeriesView() {
   }, [comparing, regionsState.data]);
 
   const kd = useKeyDates(lineState.data?.summary, ts.series);
+  const domRef = useRef<HTMLDivElement>(null);
   // The plotted date extent, so the ribbon shares the chart's x axis.
   const ribbonDomain = useMemo<[string, string] | null>(() => {
     const rows = lineState.data?.summary;
@@ -343,7 +344,7 @@ export function TimeSeriesView() {
       if (!d) return null;
       const sample = d.usedSelection
         ? `${formatCount(d.pixels)} selected pixels`
-        : `${ofAvailable(d.pixels, d.availablePixels)} pixels (random sample)`;
+        : `${ofAvailable(d.pixels, d.availablePixels)} pixels (random sample, seed ${ts.sampleSeed})`;
       return {
         title: `${siteId} · ${seriesLabel} EVI · ${d.years[0]}–${d.years[d.years.length - 1]}`,
         subtitle: `${siteName ? `${siteName} · ` : ''}daily mean per year · ${sample}`,
@@ -358,7 +359,7 @@ export function TimeSeriesView() {
     const range = ts.dateRange ? `${ts.dateRange[0]} to ${ts.dateRange[1]}` : `${ts.year}`;
     const sample = d.usedSelection
       ? `${formatCount(d.bundle.pixelsLoaded)} selected pixels`
-      : `${ofAvailable(d.bundle.pixelsLoaded, d.availablePixels)} pixels (random sample)`;
+      : `${ofAvailable(d.bundle.pixelsLoaded, d.availablePixels)} pixels (random sample, seed ${ts.sampleSeed})`;
     const layers = [
       ts.showMean && 'the daily mean (bold line)',
       ts.showIqr && chart === 'line' && 'the interquartile range across pixels (band)',
@@ -368,7 +369,10 @@ export function TimeSeriesView() {
     const kdText =
       kd && ts.showKeyDates && chart === 'line'
         ? ` Estimated from the ${primarySeries(ts.series)} mean at ${kd.fraction * 100}% of amplitude: ` +
-          `${kd.greenUp ? `green-up ${kd.greenUp.date}, ` : ''}peak ${kd.peak.value.toFixed(3)} on ${kd.peak.date}` +
+          `${kd.greenUp ? `green-up ${kd.greenUp.date}, ` : ''}` +
+          (kd.peakAtEdge
+            ? `highest value ${kd.peak.value.toFixed(3)} on ${kd.peak.date}, at the ${kd.peakAtEdge} of the data, so the seasonal peak lies outside the range and the dates are provisional`
+            : `peak ${kd.peak.value.toFixed(3)} on ${kd.peak.date}`) +
           `${kd.greenDown ? `, green-down ${kd.greenDown.date}` : ''}.`
         : '';
     return {
@@ -460,7 +464,8 @@ export function TimeSeriesView() {
           chart={chart}
           regionsData={comparing ? regionsState.data : null}
           lineData={lineState.data}
-          ready={Boolean(state.data) && chart !== 'multiples' && chart !== 'calendar'}
+          ready={Boolean(state.data)}
+          domRef={domRef}
           chartRef={chartRef}
           describe={describe}
         />
@@ -484,7 +489,7 @@ export function TimeSeriesView() {
             body={comparing ? 'Turn on regions in the Pixel Map inspector.' : 'Choose a year and a series in the inspector.'}
           />
         ) : chart === 'multiples' && yearsState.data ? (
-          <div className="panel-reveal absolute inset-0">
+          <div ref={domRef} className="panel-reveal absolute inset-0 bg-[var(--bg-elevated)]">
             <YearMultiples
               summary={yearsState.data.summary}
               years={yearsState.data.years}
@@ -495,7 +500,7 @@ export function TimeSeriesView() {
             />
           </div>
         ) : chart === 'calendar' && lineState.data && ts.year !== null ? (
-          <div className="panel-reveal absolute inset-0">
+          <div ref={domRef} className="panel-reveal absolute inset-0 bg-[var(--bg-elevated)]">
             <CalendarHeatmap
               summary={lineState.data.summary}
               year={ts.year}
@@ -517,7 +522,7 @@ export function TimeSeriesView() {
         <SeasonRibbon kd={kd} domain={ribbonDomain} series={primarySeries(ts.series) ?? 'spline'} />
       )}
 
-      <StatusFooter chart={chart} lineState={lineState} yearsState={yearsState} regionsState={comparing ? regionsState : null} />
+      <StatusFooter seed={ts.sampleSeed} chart={chart} lineState={lineState} yearsState={yearsState} regionsState={comparing ? regionsState : null} />
     </div>
   );
 }
@@ -679,7 +684,7 @@ function keyDateMarkers(kd: KeyDates, dark: boolean): { shapes: unknown[]; annot
   const ink = dark ? '#cbd5e1' : '#475569';
   const points = [
     kd.greenUp && { ...kd.greenUp, label: 'green-up' },
-    { ...kd.peak, label: `peak ${kd.peak.value.toFixed(3)}` },
+    { ...kd.peak, label: `${kd.peakAtEdge ? 'highest' : 'peak'} ${kd.peak.value.toFixed(3)}` },
     kd.greenDown && { ...kd.greenDown, label: 'green-down' },
   ].filter((p): p is { date: string; value: number; label: string } => Boolean(p));
   return {
@@ -788,6 +793,56 @@ function hexWithAlpha(hex: string, alpha: number): string {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
+/* ----------------------------------------------------------------- seed */
+
+/**
+ * The sample's seed, editable: type a colleague's seed to plot exactly the
+ * pixels their figure used. Committed on Enter or blur, not per keystroke.
+ */
+function SeedRow({ seed, onChange }: { seed: number; onChange: (seed: number) => void }) {
+  const [draft, setDraft] = useState(String(seed));
+  useEffect(() => setDraft(String(seed)), [seed]);
+  const commit = () => {
+    const n = Number(draft.trim());
+    if (Number.isInteger(n) && n >= 0 && n <= 0xffff_ffff) {
+      if (n !== seed) onChange(n);
+    } else {
+      setDraft(String(seed));
+    }
+  };
+  return (
+    <div className="mt-2 flex items-center gap-2">
+      <label htmlFor="ts-sample-seed" className="shrink-0 text-[12px] font-medium text-[var(--text-muted)]">
+        Seed
+      </label>
+      <input
+        id="ts-sample-seed"
+        name="sample-seed"
+        inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        className="h-7 w-0 min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2 text-[12.5px] tabular-nums text-[var(--text)]"
+        aria-describedby="ts-sample-seed-hint"
+      />
+      <Button size="sm" icon={<Shuffle size={13} />} onClick={() => onChange(newSeed())} title="Plot a different random set of pixels">
+        New sample
+      </Button>
+      {seed !== DEFAULT_SAMPLE_SEED && (
+        <Button size="sm" variant="ghost" onClick={() => onChange(DEFAULT_SAMPLE_SEED)} title={`Back to the default seed, ${DEFAULT_SAMPLE_SEED}`}>
+          Reset
+        </Button>
+      )}
+      <span id="ts-sample-seed-hint" className="sr-only">
+        The same seed always draws the same pixels.
+      </span>
+    </div>
+  );
+}
+
 /* --------------------------------------------------------------- footer */
 
 function StatusFooter({
@@ -795,7 +850,9 @@ function StatusFooter({
   lineState,
   yearsState,
   regionsState,
+  seed,
 }: {
+  seed: number;
   chart: TimeseriesChart;
   lineState: ReturnType<typeof useTimeseriesData>;
   yearsState: ReturnType<typeof useYearsData>;
@@ -834,8 +891,8 @@ function StatusFooter({
     <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-2 text-[11.5px] text-[var(--text-muted)]">
       <span className="truncate">{parts.join(' · ') || 'Nothing loaded yet'}</span>
       {sampled && (
-        <span className="shrink-0 text-[var(--text-faint)]" title="A random sample of the site's pixels. Draw a new one or raise Max pixels in the details panel.">
-          Random sample
+        <span className="shrink-0 tabular-nums text-[var(--text-faint)]" title="A random sample of the site's pixels. The same seed always draws the same pixels; change it or raise Max pixels in the details panel.">
+          Random sample · seed {seed}
         </span>
       )}
       {state.error && state.data && (
@@ -851,6 +908,7 @@ function ExportButtons({
   lineData,
   ready,
   chartRef,
+  domRef,
   describe,
 }: {
   chart: TimeseriesChart;
@@ -858,6 +916,8 @@ function ExportButtons({
   lineData: Loaded | null;
   ready: boolean;
   chartRef: React.RefObject<PlotlyHandle | null>;
+  /** The figure element for views drawn in SVG/HTML rather than Plotly. */
+  domRef: React.RefObject<HTMLDivElement | null>;
   describe: () => { title: string; subtitle: string; caption: string } | null;
 }) {
   const site = useActiveSite();
@@ -877,6 +937,10 @@ function ExportButtons({
 
   const render = useCallback(
     async (opts: ExportOptions = {}) => {
+      if (chart === 'multiples' || chart === 'calendar') {
+        if (!domRef.current) throw new Error('The figure is not ready to export yet.');
+        return elementToBlob(domRef.current, exportBackground());
+      }
       const handle = chartRef.current;
       if (!handle) throw new Error('The chart is not ready to export yet.');
       const words = describe();
@@ -889,7 +953,7 @@ function ExportButtons({
         }),
       );
     },
-    [chartRef, describe],
+    [chartRef, describe, chart, domRef],
   );
 
   const exportRows = useCallback(() => {
@@ -916,7 +980,7 @@ function ExportButtons({
     );
   }, [d, site, ts.year]);
 
-  const flat = chart !== '3d';
+  const flat = (chart !== '3d') && chart !== 'multiples' && chart !== 'calendar';
   return (
     <FigureMenu
       disabled={!ready}
@@ -936,12 +1000,12 @@ function ExportButtons({
               },
             ]
           : []),
-        {
+        ...(chart === 'multiples' || chart === 'calendar' ? [] : [{
           label: 'PNG for slides',
           hint: '1920×1080',
           icon: <Presentation size={13} />,
           run: async () => downloadBlob(await render({ width: 1920, height: 1080, scale: 1 }), baseName('png', 'slide')),
-        },
+        }]),
         ...(regionsData
           ? [
               {
@@ -996,13 +1060,14 @@ function SeasonCard() {
           No clear seasonal rise and fall in this range.
         </p>
       ) : (
+        <>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-[12px]">
           {[
             ['Green-up', kd.greenUp ? `${fmt(kd.greenUp.date)} · DOY ${doy(kd.greenUp.date)}` : '—'],
-            ['Peak', `${fmt(kd.peak.date)} · ${kd.peak.value.toFixed(3)}`],
+            [peakLabel(kd), `${fmt(kd.peak.date)} · ${kd.peak.value.toFixed(3)}`],
             ['Green-down', kd.greenDown ? `${fmt(kd.greenDown.date)} · DOY ${doy(kd.greenDown.date)}` : '—'],
             ['Season length', kd.seasonDays !== null ? `${kd.seasonDays} days` : '—'],
-            ['Amplitude', kd.amplitude.toFixed(3)],
+            ['Amplitude', `${kd.peakAtEdge ? '≥ ' : ''}${kd.amplitude.toFixed(3)}`],
           ].map(([k, v]) => (
             <div key={k}>
               <dt className="text-[11px] text-[var(--text-faint)]">{k}</dt>
@@ -1010,6 +1075,15 @@ function SeasonCard() {
             </div>
           ))}
         </dl>
+        {kd.peakAtEdge && (
+          <p className="mt-3 rounded-[6px] bg-amber-500/10 px-2 py-1.5 text-[11.5px] leading-snug text-amber-800 dark:text-amber-300">
+            {kd.peakAtEdge === 'end'
+              ? `The data stops on ${fmt(kd.lastDate)} while EVI is still near its high, so the real peak is later.`
+              : 'EVI is already near its high where the data starts, so the real peak is earlier.'}{' '}
+            Treat amplitude and green-up as provisional.
+          </p>
+        )}
+        </>
       )}
     </Card>
   );
@@ -1194,15 +1268,7 @@ export function TimeSeriesInspector() {
           disabled={compared.length === 0 && !ts.compareRegions}
         />
         {!ts.useSelection && !ts.compareRegions && (
-          <Button
-            size="sm"
-            className="mt-2 w-full"
-            icon={<Shuffle size={13} />}
-            onClick={() => update({ sampleSeed: newSeed() })}
-            title="Plot a different random set of pixels"
-          >
-            New random sample
-          </Button>
+          <SeedRow seed={ts.sampleSeed} onChange={(sampleSeed) => update({ sampleSeed })} />
         )}
         {selection.length === 0 && (
           <button

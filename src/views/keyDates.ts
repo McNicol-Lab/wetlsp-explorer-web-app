@@ -20,7 +20,18 @@ export interface KeyDates {
   /** Days from green-up to green-down, when both exist. */
   seasonDays: number | null;
   fraction: number;
+  /**
+   * The highest value sits at the first or last few days of the data, so the
+   * curve may still be rising there: the true peak lies outside the range,
+   * the amplitude is a lower bound and green-up / green-down are provisional.
+   */
+  peakAtEdge: 'start' | 'end' | null;
+  /** Last date with a value, so a cut-off peak can say where the data stops. */
+  lastDate: string;
 }
+
+/** A peak this many points from either end of the data is treated as cut off. */
+export const EDGE_POINTS = 3;
 
 const DAY = 86_400_000;
 const ms = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -90,5 +101,12 @@ export function keyDates(
     seasonDays:
       greenUp && greenDown ? Math.round((ms(greenDown.date) - ms(greenUp.date)) / DAY) : null,
     fraction,
+    peakAtEdge: peakIdx >= pts.length - EDGE_POINTS ? 'end' : peakIdx < EDGE_POINTS ? 'start' : null,
+    lastDate: pts[pts.length - 1].date,
   };
+}
+
+/** What to call the highest point: a peak only when the data reaches past it. */
+export function peakLabel(kd: Pick<KeyDates, 'peakAtEdge'>): string {
+  return kd.peakAtEdge ? 'Highest in range' : 'Peak';
 }

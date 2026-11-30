@@ -3,9 +3,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
-import { Readable } from 'node:stream';
 import type { Connect, Plugin } from 'vite';
-import { SAMPLE_RELEASE } from './desktop/server.mjs';
+import { proxySample, SAMPLE_RELEASE } from './desktop/server.mjs';
 
 /**
  * Dev and preview servers stream sample-site downloads from the public data
@@ -17,29 +16,10 @@ function proxySamples(): Plugin {
   const handler: Connect.NextHandleFunction = async (req, res, next) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (!url.pathname.startsWith('/remote-samples/')) return next();
-    const asset = decodeURIComponent(url.pathname.slice('/remote-samples/'.length));
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(asset)) {
-      res.statusCode = 403;
-      res.end();
-      return;
-    }
-    const abort = new AbortController();
-    res.on('close', () => abort.abort());
-    try {
-      const upstream = await fetch(release + asset, { redirect: 'follow', signal: abort.signal });
-      if (!upstream.ok || !upstream.body) {
-        res.statusCode = upstream.status === 404 ? 404 : 502;
-        res.end();
-        return;
-      }
-      const length = upstream.headers.get('content-length');
-      if (length) res.setHeader('Content-Length', length);
-      res.setHeader('Cache-Control', 'no-store');
-      Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream).pipe(res);
-    } catch {
-      res.statusCode = 502;
-      res.end();
-    }
+    // The desktop server's proxy, so dev and the packaged app download the
+    // same way (parallel ranges over node:https; a cancelled download just
+    // closes its upstream requests).
+    await proxySample(decodeURIComponent(url.pathname.slice('/remote-samples/'.length)), req, res, release);
   };
   return {
     name: 'wetlsp-proxy-samples',

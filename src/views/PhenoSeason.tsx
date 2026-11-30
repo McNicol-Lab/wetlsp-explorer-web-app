@@ -124,7 +124,7 @@ export function PhenoSeason({ manifest, layer, available }: { manifest: SiteMani
         <SeasonProfile rows={rows} lo={lo} hi={hi} active={active?.year ?? null} onPick={setFocusYear} hover={hover} onHover={setHover} />
       </Tile>
 
-      <Tile title={active ? `Season ring · ${active.year}` : 'Season ring'} hint="Calendar year as a ring; medians only" className="min-h-[240px]">
+      <Tile title={active ? `Season ring · ${active.year}` : 'Season ring'} hint="Medians · Jan at top" className="min-h-[240px]">
         {active ? <SeasonArc row={active} /> : <Empty text="No timing layers with valid cells." />}
       </Tile>
 
@@ -342,7 +342,7 @@ function SeasonArc({ row }: { row: YearSummary }) {
               strokeWidth={2}
               onMouseEnter={() => setHover(k)}
               onMouseLeave={() => setHover(null)}
-              className="cursor-default transition-all duration-150"
+              className="cursor-default transition-[r] duration-150"
             >
               <title>{`${k}: ${doyLabel(s.q50, row.year)} (DOY ${Math.round(s.q50)})`}</title>
             </circle>

@@ -1,3 +1,32 @@
+**New in v1.5.0: a redesigned interface, new seasonal and spatial views, and faster sample downloads.**
+
+- **New layout.** Views move to a collapsible sidebar with datasets and
+  utilities; the header shows site, view, status and search, and details
+  open in a contextual side panel. New emerald / forest palette.
+- **Time Series.** A season ribbon (green-up, peak, green-down) under the
+  chart, a By year grid on a shared day-of-year axis, and a Calendar heatmap.
+  Pixel samples start from seed 42 so runs are reproducible; the seed shows
+  in the footer and caption and can be changed in the details panel.
+- **Honest key dates.** A highest value in the first or last days of the data
+  is labelled "highest in range", not the peak; amplitude is shown as a lower
+  bound and green-up as provisional.
+- **Pixel Map.** Colour pixels by any NetCDF phenometric layer at full
+  resolution, swipe between two years on one shared scale, and see the
+  selected pixel's mean EVI and percentile. Layers with no data for a year
+  can't be picked.
+- **Phenometrics.** New Season view with a seasonal profile, season ring and
+  per-year distributions. A layer whose cells all hold one value says so.
+- **Phenology Classes.** New Transitions section with stay rates and a flow
+  diagram between two years.
+- **Catalog and Overview.** Catalog card view with per-year availability;
+  Overview site card with an EVI sparkline and availability strip.
+- **PNG export** for By year, Calendar, Season and Transitions.
+- **Faster sample downloads.** Samples download in parallel byte ranges
+  (US-OWC, 385 MB: about 4.5 min down to 46 s), and the start screen lists
+  the sample sites with sizes to pick from.
+
+---
+
 **New in v1.4.1: the sample sites are now the lab's v1.0 datasets.**
 
 - **Download sample sites** now offers US-Uaf (University of Alaska,

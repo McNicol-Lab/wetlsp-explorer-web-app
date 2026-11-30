@@ -9,6 +9,9 @@ import { Button } from './ui';
 import { ImportProgress } from './ImportProgress';
 import { formatBytes } from '@/lib/format';
 import { useDark } from '@/views/shared';
+import { useState } from 'react';
+import clsx from 'clsx';
+import type { SampleSite } from '@/lib/samples';
 
 export function Hero() {
   const { openFolder, openFiles } = useImportActions();
@@ -21,6 +24,14 @@ export function Hero() {
   const catalogCount = useAppStore((s) => s.catalog.length);
   const samples = useAppStore((s) => s.samples);
   const installSamples = useAppStore((s) => s.installSamples);
+  // The smallest site starts ticked, so one click still opens real data
+  // without committing to every site's download.
+  const [chosen, setChosen] = useState<Set<string>>(() => {
+    const smallest = [...samples].sort((a, b) => a.bytes - b.bytes)[0];
+    return new Set(smallest ? [smallest.siteId] : []);
+  });
+  const chosenSites = samples.filter((s) => chosen.has(s.siteId));
+  const chosenBytes = chosenSites.reduce((n, s) => n + s.bytes, 0);
 
   return (
     <div className="flex h-full w-full flex-col overflow-y-auto bg-[var(--bg)]">
@@ -72,14 +83,36 @@ export function Hero() {
                   <>
                     <h2 className="text-[20px] font-medium tracking-[-0.025em]">Start with real data</h2>
                     <p className="mt-2 text-[13px] leading-relaxed text-[var(--text-muted)]">
-                      Download {samples.length} wetland sites with one click, or open your own site folder.
+                      Pick the sample sites to download, or open your own site folder.
                     </p>
-                    <div className="mt-7 flex flex-col gap-2.5">
-                      <Button className="w-full" size="lg" variant="primary" icon={<Download size={16} />} onClick={() => void installSamples()}>
-                        Download sample sites
+                    <SamplePicker
+                      samples={samples}
+                      chosen={chosen}
+                      onToggle={(id) =>
+                        setChosen((c) => {
+                          const next = new Set(c);
+                          if (next.has(id)) next.delete(id);
+                          else next.add(id);
+                          return next;
+                        })
+                      }
+                      onAll={(all) => setChosen(new Set(all ? samples.map((s) => s.siteId) : []))}
+                    />
+                    <div className="mt-4 flex flex-col gap-2.5">
+                      <Button
+                        className="w-full"
+                        size="lg"
+                        variant="primary"
+                        icon={<Download size={16} />}
+                        disabled={chosenSites.length === 0}
+                        onClick={() => void installSamples(chosenSites.map((s) => s.siteId))}
+                      >
+                        {chosenSites.length === 0
+                          ? 'Pick a site to download'
+                          : `Download ${chosenSites.length === 1 ? chosenSites[0].siteId : `${chosenSites.length} sites`} · ${formatBytes(chosenBytes)}`}
                       </Button>
                       <p className="-mt-0.5 text-center text-[11.5px] text-[var(--text-muted)]">
-                        {samples.map((s) => s.siteId).join(', ')} · {formatBytes(samples.reduce((n, s) => n + s.bytes, 0))} · needs internet once
+                        Needs internet once. Add the others later in Settings.
                       </p>
                       <Button className="mt-2 w-full" size="lg" variant="secondary" icon={<FolderOpen size={16} />} onClick={openFolder}>
                         Upload your own folder
@@ -109,5 +142,70 @@ export function Hero() {
         {!online && <span className="inline-flex items-center gap-1.5"><WifiOff size={12} />You're offline. Imported sites still work.</span>}
       </footer>
     </div>
+  );
+}
+
+/** One row per sample site: tick the ones to download. */
+function SamplePicker({
+  samples,
+  chosen,
+  onToggle,
+  onAll,
+}: {
+  samples: SampleSite[];
+  chosen: Set<string>;
+  onToggle: (siteId: string) => void;
+  onAll: (all: boolean) => void;
+}) {
+  const allOn = samples.every((s) => chosen.has(s.siteId));
+  return (
+    <fieldset className="mt-5 min-w-0">
+      <legend className="flex w-full items-baseline justify-between text-[11.5px] font-medium text-[var(--text-muted)]">
+        <span>Sample sites</span>
+        <button
+          type="button"
+          onClick={() => onAll(!allOn)}
+          className="rounded px-1 text-[var(--accent)] hover:underline"
+        >
+          {allOn ? 'Clear' : `Select all ${samples.length}`}
+        </button>
+      </legend>
+      <ul className="mt-2 divide-y divide-[var(--border)] overflow-hidden rounded-md border border-[var(--border)]">
+        {samples.map((s) => {
+          const on = chosen.has(s.siteId);
+          const id = `sample-${s.siteId}`;
+          return (
+            <li key={s.siteId}>
+              <label
+                htmlFor={id}
+                className={clsx(
+                  'flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors',
+                  on ? 'bg-[var(--pale)]' : 'hover:bg-[var(--bg-hover)]',
+                )}
+              >
+                <input
+                  id={id}
+                  type="checkbox"
+                  checked={on}
+                  onChange={() => onToggle(s.siteId)}
+                  className="mt-[3px] h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[12.5px] font-medium">
+                      {s.siteId} <span className="font-normal text-[var(--text-muted)]">· {s.name}</span>
+                    </span>
+                    <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--text-muted)]">{formatBytes(s.bytes)}</span>
+                  </span>
+                  <span className="block truncate text-[11.5px] text-[var(--text-faint)]" title={s.description}>
+                    {s.description}
+                  </span>
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
   );
 }
