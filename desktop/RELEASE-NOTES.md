@@ -1,3 +1,10 @@
+**New in v1.6.2**
+
+- Map axes now mark round coordinate values (for example every 50 m or 500 m) at their true positions, with tick marks. Before, labels sat at the panel edges and showed values such as 483,025, so the same place could read differently between views.
+- Applies to Phenology Classes maps and Phenometrics figures, on screen and in PNG exports.
+
+---
+
 **New in v1.6.1**
 
 - Maps from a regional run now zoom to the regions you classified, instead of showing them as small patches on the whole site. Cells outside the regions are left blank, and hovering one says so.

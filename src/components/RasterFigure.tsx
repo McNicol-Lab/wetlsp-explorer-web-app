@@ -125,38 +125,33 @@ export const RasterFigure = forwardRef<
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
 
+    // Ticks sit on round values (1-2-5 steps) at their true positions, so the
+    // same coordinate gets the same label in every panel and view.
     const bbox = slice.bboxProjected;
-    const ticks = 4;
-    for (let i = 0; i <= ticks; i++) {
-      const fy = i / ticks;
-      const py = rect.top + fy * rect.height;
-      // Invert the screen position back through the transform to a data row.
-      const row = ((py - oy) / dh) * slice.height;
-      let label: string;
-      if (bbox) {
-        const y = bbox[3] - (row / slice.height) * (bbox[3] - bbox[1]);
-        label = Math.round(y).toLocaleString('en-US');
-      } else {
-        label = String(Math.round(row));
-      }
-      ctx.fillText(label, rect.left - 6, py);
-    }
+    const toX = (col: number) => (bbox ? bbox[0] + (col / slice.width) * (bbox[2] - bbox[0]) : col);
+    const toY = (row: number) => (bbox ? bbox[3] - (row / slice.height) * (bbox[3] - bbox[1]) : row);
+    const fromX = (x: number) => ox + ((bbox ? (x - bbox[0]) / (bbox[2] - bbox[0]) : x / slice.width) * dw);
+    const fromY = (y: number) => oy + ((bbox ? (bbox[3] - y) / (bbox[3] - bbox[1]) : y / slice.height) * dh);
+    const xs = niceTicks(toX(((rect.left - ox) / dw) * slice.width), toX(((rect.left + rect.width - ox) / dw) * slice.width), Math.max(2, Math.floor(rect.width / 110)));
+    const ys = niceTicks(toY(((rect.top + rect.height - oy) / dh) * slice.height), toY(((rect.top - oy) / dh) * slice.height), Math.max(2, Math.floor(rect.height / 80)));
 
+    ctx.strokeStyle = textColor;
+    ctx.beginPath();
+    for (const y of ys) {
+      const py = Math.round(fromY(y)) + 0.5;
+      ctx.moveTo(rect.left - 4, py);
+      ctx.lineTo(rect.left, py);
+      ctx.fillText(Math.round(y).toLocaleString('en-US'), rect.left - 7, py);
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (let i = 0; i <= ticks; i++) {
-      const fx = i / ticks;
-      const px = rect.left + fx * rect.width;
-      const colIdx = ((px - ox) / dw) * slice.width;
-      let label: string;
-      if (bbox) {
-        const x = bbox[0] + (colIdx / slice.width) * (bbox[2] - bbox[0]);
-        label = Math.round(x).toLocaleString('en-US');
-      } else {
-        label = String(Math.round(colIdx));
-      }
-      ctx.fillText(label, px, rect.top + rect.height + 6);
+    for (const x of xs) {
+      const px = Math.round(fromX(x)) + 0.5;
+      ctx.moveTo(px, rect.top + rect.height);
+      ctx.lineTo(px, rect.top + rect.height + 4);
+      ctx.fillText(Math.round(x).toLocaleString('en-US'), px, rect.top + rect.height + 7);
     }
+    ctx.stroke();
   }, [axes, baseFit, dark, plotRect, slice]);
 
   useEffect(() => {
@@ -239,3 +234,15 @@ export const RasterFigure = forwardRef<
     </div>
   );
 });
+
+/** Round tick values (steps of 1, 2 or 5 × 10ⁿ) inside [lo, hi], about `target` of them. */
+export function niceTicks(lo: number, hi: number, target: number): number[] {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return [];
+  const raw = (hi - lo) / Math.max(1, target);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  const out: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.round(v / step) * step);
+  return out;
+}
