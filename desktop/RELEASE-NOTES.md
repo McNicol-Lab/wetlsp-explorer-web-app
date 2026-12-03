@@ -1,3 +1,10 @@
+**New in v1.6.1**
+
+- Maps from a regional run now zoom to the regions you classified, instead of showing them as small patches on the whole site. Cells outside the regions are left blank, and hovering one says so.
+- PNG figures of a regional run use the same crop and note it. GeoTIFF exports still cover the full site grid.
+
+---
+
 **New in v1.6.0**
 
 - Draw regions on Pixel Map and choose **Classify checked regions** to open Phenology Classes with those boundaries. To reuse a boundary file later, choose **Load region GeoJSON** in Build model.

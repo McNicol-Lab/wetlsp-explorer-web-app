@@ -7,6 +7,7 @@ import { Button, Chip, EmptyState, Segmented } from '@/components/ui';
 import { canvasToBlob, copyImage } from '@/lib/figure';
 import { downloadBlob, exportBackground, timestampedName } from '@/lib/export';
 import { CODE } from '@/lib/phenoclass/constants';
+import { domainWindow, type DomainWindow } from '@/lib/phenoclass/domain';
 import type { RunManifest } from '@/lib/phenoclass/model';
 import { classLabel } from '@/lib/phenoclass/palette';
 import { runSlug, type RunArrays } from '@/lib/phenoclass/exports';
@@ -54,18 +55,20 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
   const k = run.model.kmeans.k;
   const effectiveMode: Mode = mode === 'consensus' && !run.consensus ? 'annual' : mode;
   const shownYears = years.filter((y) => run.years.includes(y));
+  // A regional run only classifies its regions: draw that part of the grid, not the whole site.
+  const crop = useMemo(() => (run.domain ? domainWindow(run.domain, run.grid) : null), [run]);
 
   const panels = useMemo<Panel[]>(() => {
     const a = arrays.data;
     if (!a) return [];
     if (effectiveMode === 'annual') {
-      return shownYears.map((y) => ({ key: `y${y}`, label: String(y), year: y, kind: 'class', slice: displaySlice(`classes ${y}`, a.labels[String(y)], run, { codes: true }) }));
+      return shownYears.map((y) => ({ key: `y${y}`, label: String(y), year: y, kind: 'class', slice: displaySlice(`classes ${y}`, a.labels[String(y)], run, { codes: true, window: crop }) }));
     }
     const c = a.consensus!;
-    if (layer === 'class') return [{ key: 'cc', label: run.consensus!.policy.label, kind: 'class', slice: displaySlice('consensus class', c.cls, run, { codes: true }) }];
-    if (layer === 'agreement') return [{ key: 'ca', label: 'Agreement', kind: 'agreement', slice: displaySlice('agreement', c.agreement, run, { codes: false }) }];
-    return [{ key: 'cv', label: 'Valid years', kind: 'valid', slice: displaySlice('valid years', c.validYears, run, { codes: true, nodataAsNaN: CODE.OUTSIDE }) }];
-  }, [arrays.data, effectiveMode, layer, shownYears.join(','), run]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (layer === 'class') return [{ key: 'cc', label: run.consensus!.policy.label, kind: 'class', slice: displaySlice('consensus class', c.cls, run, { codes: true, window: crop }) }];
+    if (layer === 'agreement') return [{ key: 'ca', label: 'Agreement', kind: 'agreement', slice: displaySlice('agreement', c.agreement, run, { codes: false, window: crop }) }];
+    return [{ key: 'cv', label: 'Valid years', kind: 'valid', slice: displaySlice('valid years', c.validYears, run, { codes: true, nodataAsNaN: CODE.OUTSIDE, window: crop }) }];
+  }, [arrays.data, effectiveMode, layer, shownYears.join(','), run, crop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scales = useMemo(
     () => ({
@@ -88,6 +91,7 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
     const isClass = panels[0]?.kind === 'class';
     const notes = [
       'Classes group pixels with similar seasons. They are not vegetation types.',
+      ...(crop ? [`Cropped to the classified regions (${run.domain!.name}).`] : []),
       ...(downsample > 1 ? [`Shown at 1/${downsample} resolution. Exports use every pixel.`] : []),
       ...(run.model.training?.sampled ? [`Model fit on ${formatCount(run.model.training.sampleSize)} sampled pixel-years. Every usable pixel in every selected year is classified.`] : []),
       ...(effectiveMode === 'consensus' ? [`Consensus: missing years don't vote, ${run.consensus!.policy.minValidYears} or more years needed, ties marked.`] : []),
@@ -124,7 +128,7 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
           run: () => downloadConsensusTif(run, arrays.data!, w),
         }));
 
-  const probeText = describeProbe(probe, panels, arrays.data, run);
+  const probeText = describeProbe(probe, panels, arrays.data, run, crop);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -256,13 +260,21 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
   );
 }
 
-function describeProbe(probe: (Probe & { panel: number }) | null, panels: Panel[], arrays: RunArrays | null, run: RunManifest): string {
+function describeProbe(
+  probe: (Probe & { panel: number }) | null,
+  panels: Panel[],
+  arrays: RunArrays | null,
+  run: RunManifest,
+  crop: DomainWindow | null,
+): string {
   if (!probe || !arrays) return 'Hover the map to see a cell';
   const p = panels[probe.panel];
   if (!p) return '';
   const where = probe.projected ? ` · ${Math.round(probe.projected[0]).toLocaleString('en-US')} E, ${Math.round(probe.projected[1]).toLocaleString('en-US')} N` : '';
+  if (crop && Number.isNaN(probe.value)) return `Outside the classified regions${where}`;
   if (p.slice.downsample > 1) return `${p.label}: ${p.kind === 'class' ? classLabel(probe.value) : probe.value.toFixed(2)} (reduced view)${where}`;
-  const idx = probe.row * run.grid.width + probe.col;
+  if (crop && !crop.inside[probe.row * crop.width + probe.col]) return `Outside the classified regions${where}`;
+  const idx = (probe.row + (crop?.row0 ?? 0)) * run.grid.width + probe.col + (crop?.col0 ?? 0);
   if (p.year !== undefined) {
     const v = arrays.labels[String(p.year)][idx];
     const others = run.years.map((y) => `${y}: ${arrays.labels[String(y)][idx] || 'none'}`).join(', ');

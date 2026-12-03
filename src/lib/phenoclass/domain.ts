@@ -93,3 +93,95 @@ export function masksForDomain(domain?: ClassificationDomain) {
     return mask;
   };
 }
+
+/** The part of the grid a regional run covers, for display: a padded box around the regions. */
+export interface DomainWindow {
+  col0: number;
+  row0: number;
+  width: number;
+  height: number;
+  /** Window-sized: 1 where the cell centre falls inside a region. */
+  inside: Uint8Array;
+}
+
+type WindowGrid = Pick<GridSpec, 'width' | 'height' | 'geoTransform' | 'epsg' | 'crsWkt'>;
+
+/**
+ * Crop window around a domain, padded by `padShare` of its larger side (at
+ * least two cells). Only the cells near the regions are tested, so this stays
+ * cheap on large grids. Null when the window would be the whole grid anyway
+ * or the domain cannot be placed on it.
+ */
+export function domainWindow(domain: ClassificationDomain, grid: WindowGrid, padShare = 0.08): DomainWindow | null {
+  const { width: W, height: H, geoTransform: t } = grid;
+  let tr;
+  try {
+    tr = layerTransform(grid.crsWkt ?? grid.epsg, 'The classification grid');
+  } catch {
+    return null;
+  }
+  // 1. Rough window from the region vertices (north-up grids only), with a margin.
+  let c0 = 0, c1 = W, r0 = 0, r1 = H;
+  if (t[2] === 0 && t[4] === 0 && t[1] && t[5]) {
+    let cmin = Infinity, cmax = -Infinity, rmin = Infinity, rmax = -Infinity;
+    for (const { geometry } of domain.features) {
+      for (const poly of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) {
+        for (const [lon, lat] of poly[0]) {
+          const [x, y] = tr.fromWgs84(lon, lat);
+          const c = (x - t[0]) / t[1], r = (y - t[3]) / t[5];
+          if (!Number.isFinite(c) || !Number.isFinite(r)) continue;
+          cmin = Math.min(cmin, c); cmax = Math.max(cmax, c);
+          rmin = Math.min(rmin, r); rmax = Math.max(rmax, r);
+        }
+      }
+    }
+    if (!Number.isFinite(cmin)) return null;
+    const m = 2 + Math.ceil(0.02 * Math.max(cmax - cmin, rmax - rmin));
+    c0 = Math.max(0, Math.floor(cmin) - m); c1 = Math.min(W, Math.ceil(cmax) + m);
+    r0 = Math.max(0, Math.floor(rmin) - m); r1 = Math.min(H, Math.ceil(rmax) + m);
+    if (c1 <= c0 || r1 <= r0) return null;
+  }
+  // 2. Exact cell test inside that window, on a sub-grid with the same cell centres.
+  const sub: GridSpec = {
+    width: c1 - c0,
+    height: r1 - r0,
+    geoTransform: [t[0] + c0 * t[1] + r0 * t[2], t[1], t[2], t[3] + c0 * t[4] + r0 * t[5], t[4], t[5]],
+    flipRows: false,
+    crsWkt: grid.crsWkt,
+    epsg: grid.epsg,
+    crsName: null,
+    source: 'geotransform',
+    cellAreaM2: null,
+  };
+  let mask: Uint8Array;
+  try {
+    mask = domainMask(domain, sub);
+  } catch {
+    return null;
+  }
+  // 3. Tighten to the cells actually inside, then pad.
+  let cmin = Infinity, cmax = -1, rmin = Infinity, rmax = -1;
+  for (let r = 0; r < sub.height; r++) {
+    for (let c = 0; c < sub.width; c++) {
+      if (!mask[r * sub.width + c]) continue;
+      if (c < cmin) cmin = c;
+      if (c > cmax) cmax = c;
+      if (r < rmin) rmin = r;
+      if (r > rmax) rmax = r;
+    }
+  }
+  const pad = Math.max(2, Math.round(padShare * Math.max(cmax - cmin + 1, rmax - rmin + 1)));
+  const col0 = Math.max(0, c0 + cmin - pad);
+  const row0 = Math.max(0, r0 + rmin - pad);
+  const width = Math.min(W, c0 + cmax + 1 + pad) - col0;
+  const height = Math.min(H, r0 + rmax + 1 + pad) - row0;
+  if (width >= W && height >= H) return null;
+  const inside = new Uint8Array(width * height);
+  for (let r = 0; r < height; r++) {
+    for (let c = 0; c < width; c++) {
+      const sc = col0 + c - c0, sr = row0 + r - r0;
+      if (sc >= 0 && sr >= 0 && sc < sub.width && sr < sub.height && mask[sr * sub.width + sc]) inside[r * width + c] = 1;
+    }
+  }
+  return { col0, row0, width, height, inside };
+}
