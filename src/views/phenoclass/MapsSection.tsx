@@ -270,7 +270,7 @@ function describeProbe(probe: (Probe & { panel: number }) | null, panels: Panel[
   }
   const c = arrays.consensus!;
   const vy = c.validYears[idx];
-  if (vy === CODE.OUTSIDE) return `Outside the site${where}`;
+  if (vy === CODE.OUTSIDE) return `Outside the analysis footprint${where}`;
   const ag = c.agreement[idx];
   return `${classLabel(c.cls[idx])} · ${vy} year${vy === 1 ? '' : 's'} with a class${Number.isFinite(ag) ? ` · ${(ag * 100).toFixed(0)}% agree` : ''}${where}`;
 }

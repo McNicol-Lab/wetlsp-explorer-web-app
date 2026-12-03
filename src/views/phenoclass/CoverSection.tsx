@@ -64,7 +64,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
         y: perPeriod.map((p) => p.rows[c - 1].pctFootprint ?? 0),
         customdata: perPeriod.map((p) => p.rows[c - 1].count),
         marker: { color: classColor(c, dark), line: { color: dark ? '#121821' : '#ffffff', width: 1 } },
-        hovertemplate: `Class ${c} · %{x}<br>%{y:.1f}% of site<br>%{customdata:,} pixels<extra></extra>`,
+        hovertemplate: `Class ${c} · %{x}<br>%{y:.1f}% of footprint<br>%{customdata:,} pixels<extra></extra>`,
       });
     }
     const extraNames = [...new Set(perPeriod.flatMap((p) => p.extras.map((e) => e[0])))];
@@ -80,7 +80,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
         }),
         customdata: perPeriod.map((p) => p.extras.find((x) => x[0] === name)?.[1] ?? 0),
         marker: { color, line: { color: dark ? '#121821' : '#ffffff', width: 1 } },
-        hovertemplate: `${name} · %{x}<br>%{y:.1f}% of site<br>%{customdata:,} pixels<extra></extra>`,
+        hovertemplate: `${name} · %{x}<br>%{y:.1f}% of footprint<br>%{customdata:,} pixels<extra></extra>`,
       });
     }
     return traces;
@@ -98,7 +98,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
       font: { family: 'Inter, system-ui, sans-serif', size: 11.5, color: ink },
       legend: { orientation: 'h', y: -0.12, yanchor: 'top', x: 0, traceorder: 'normal' },
       xaxis: { type: 'category', gridcolor: grid },
-      yaxis: { title: { text: '% of site' }, range: [0, 100.5], gridcolor: grid, ticksuffix: '%', zeroline: false },
+      yaxis: { title: { text: '% of footprint' }, range: [0, 100.5], gridcolor: grid, ticksuffix: '%', zeroline: false },
       hoverlabel: { bgcolor: dark ? '#121821' : '#ffffff', bordercolor: grid, font: { color: dark ? '#e8ecf2' : '#23332d' } },
     };
   }, [dark]);
@@ -127,7 +127,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
         <header className="flex items-start justify-between gap-2 px-3 pt-2.5">
           <div>
             <h3 className="text-[13.5px] font-semibold">Class share by year</h3>
-            <p className="text-[12px] text-[var(--text-muted)]">How much of the site each class covers. Grey parts weren&apos;t classified.</p>
+            <p className="text-[12px] text-[var(--text-muted)]">How much of the analysis footprint each class covers. Grey parts weren&apos;t classified.</p>
           </div>
           <FigureMenu
             items={[
@@ -138,7 +138,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
               save: async () => downloadBlob(await exportImage(), timestampedName([runSlug(run), 'class-cover'], 'png')),
               copy: () => copyImage(exportImage()),
               caption: () =>
-                `Share of ${run.siteId} in each of ${k} classes, by year${run.consensus ? ` and for the ${consensusLabel.toLowerCase()}` : ''}. Grey parts weren't classified.`,
+                `Share of ${run.siteId}${run.domain ? ` (${run.domain.name})` : ''} in each of ${k} classes, by year${run.consensus ? ` and for the ${consensusLabel.toLowerCase()}` : ''}. Grey parts weren't classified.`,
             }}
           />
         </header>
@@ -157,7 +157,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
           )}
         </div>
         <div className="grid grid-cols-2 gap-2 2xl:grid-cols-4">
-          <StatTile label="Site" value={formatCount(footprint)} hint={cellArea !== null ? formatArea(footprint * cellArea) : 'pixels'} />
+          <StatTile label="Footprint" value={formatCount(footprint)} hint={cellArea !== null ? formatArea(footprint * cellArea) : 'pixels'} />
           <StatTile label="Classified" value={formatPct((100 * classified) / Math.max(1, footprint))} hint={`${formatCount(classified)} pixels`} />
           {isConsensus ? (
             <>
@@ -183,7 +183,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
                 <th className="px-3 py-2 text-left font-medium">Class</th>
                 <th className="px-3 py-2 text-right font-medium">Pixels</th>
                 <th className="px-3 py-2 text-right font-medium" title="Out of the pixels that got a class">% classified</th>
-                <th className="px-3 py-2 text-right font-medium" title="Out of every pixel in the site">% of site</th>
+                <th className="px-3 py-2 text-right font-medium" title="Share of pixels in the domain with a valid QA value">% of footprint</th>
                 <th className="px-3 py-2 text-right font-medium">Area</th>
               </tr>
             </thead>
@@ -226,7 +226,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
           </table>
         </div>
         <p className="text-[11.5px] leading-relaxed text-[var(--text-faint)]">
-          Counted on every pixel. The site is every pixel with a QA value{isConsensus ? ' in any year' : ''}.
+          The footprint includes cells {run.domain ? `inside ${run.domain.name}` : 'across the site'} with a valid QA value{isConsensus ? ' in any year' : ''}.
           {!isConsensus && annual && annual.statusCounts[STATUS.NO_PRODUCT] > 0 ? ` ${formatCount(annual.statusCounts[STATUS.NO_PRODUCT])} pixels have no data.` : ''}
         </p>
       </section>

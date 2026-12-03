@@ -7,6 +7,7 @@
  * for, and its result is filed under that site even if the user has switched
  * to another one in the meantime.
  */
+import type { ClassificationDomain } from '@/lib/phenoclass/domain';
 import { create } from 'zustand';
 import { useAppStore } from './useAppStore';
 import { diagnoseSite, inspectSite, resetPhenoclassWorker, trainSite } from '@/engine/phenoclass';
@@ -21,6 +22,7 @@ export type PhenoclassSection = 'build' | 'maps' | 'cover' | 'transitions' | 'wa
 export type JobKind = 'inspect' | 'diagnose' | 'train' | 'apply';
 
 export interface BuildConfig {
+  domain?: ClassificationDomain;
   years: number[];
   k: number;
   /** 0 = every eligible pixel-year. */
@@ -71,14 +73,17 @@ interface State {
 let jobCounter = 0;
 
 /** Identifies one site's file set: changes when years are re-imported. */
-export function inputKey(manifest: SiteManifest, years: number[]): string {
+const domainKeys = new WeakMap<ClassificationDomain, string>();
+
+export function inputKey(manifest: SiteManifest, years: number[], domain?: ClassificationDomain): string {
+  if (domain && !domainKeys.has(domain)) domainKeys.set(domain, crypto.randomUUID());
   const files = [...years]
     .sort((a, b) => a - b)
     .map((y) => {
       const f = manifest.netcdf.find((n) => n.year === y);
       return f ? `${y}:${f.path}:${f.size}` : `${y}:missing`;
     });
-  return `${manifest.siteId}|${manifest.importedAt}|${files.join(',')}`;
+  return `${manifest.siteId}|${manifest.importedAt}|${files.join(',')}|${domain ? domainKeys.get(domain) : 'whole'}`;
 }
 
 /** Why a saved run no longer matches the site's files, or null when it still does. */
@@ -196,19 +201,21 @@ export const usePhenoclassStore = create<State>((set, get) => {
     },
 
     async inspect(manifest, years) {
-      const key = inputKey(manifest, years);
+      const domain = get().config[manifest.siteId]?.domain;
+      const key = inputKey(manifest, years, domain);
       // Store the result before the job clears, so nothing sees "idle and unchecked" in between.
       await runJob(manifest.siteId, 'inspect', async (o) => {
-        const result = await inspectSite(manifest, years, o);
+        const result = await inspectSite(manifest, years, o, domain);
         set({ inspection: { ...get().inspection, [manifest.siteId]: { key, result } } });
         return result;
       });
     },
 
     async diagnose(manifest, years) {
-      const key = inputKey(manifest, years);
+      const domain = get().config[manifest.siteId]?.domain;
+      const key = inputKey(manifest, years, domain);
       await runJob(manifest.siteId, 'diagnose', async (o) => {
-        const result = await diagnoseSite(manifest, years, {}, o);
+        const result = await diagnoseSite(manifest, years, { domain }, o);
         set({ diagnostics: { ...get().diagnostics, [manifest.siteId]: { key, result } } });
         return result;
       });
@@ -216,10 +223,10 @@ export const usePhenoclassStore = create<State>((set, get) => {
 
     async train(manifest, cfg, model) {
       const siteId = manifest.siteId;
-      const key = inputKey(manifest, cfg.years);
+      const key = inputKey(manifest, cfg.years, cfg.domain);
       const diag = get().diagnostics[siteId];
       const run = await runJob(siteId, model ? 'apply' : 'train', async (o) => {
-        const made = await trainSite(manifest, cfg.years, { k: cfg.k, sampleSize: cfg.sampleSize, diagnostics: diag?.key === key ? diag.result : null, model }, o);
+        const made = await trainSite(manifest, cfg.years, { domain: cfg.domain, k: cfg.k, sampleSize: cfg.sampleSize, diagnostics: diag?.key === key ? diag.result : null, model }, o);
         // File the run under the site it was made for, wherever the user is now.
         const runs = [made, ...(get().runs[siteId] ?? []).filter((r) => r.runId !== made.runId)];
         set({ runs: { ...get().runs, [siteId]: runs }, activeRun: { ...get().activeRun, [siteId]: made.runId } });

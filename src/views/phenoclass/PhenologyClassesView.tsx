@@ -91,7 +91,8 @@ export function PhenologyClassesView() {
               <Chip tone="accent" title={`Model ${run.model.modelId}`}>
                 k = {run.model.kmeans.k} · {run.years.join(', ')}
               </Chip>
-              {run.model.training?.sampled && <Chip title="The model was fit on a sample. Every pixel was classified.">sampled fit</Chip>}
+              {run.domain && section !== 'build' && <Chip title={run.domain.name}>Regional run</Chip>}
+              {run.model.training?.sampled && <Chip title="The model was fit on a sample. Every eligible cell in the domain was classified.">sampled fit</Chip>}
               {run.kind === 'applied' && <Chip>saved model</Chip>}
               {stale && (
                 <Chip tone="warning" title={stale}>
@@ -180,7 +181,7 @@ export function PhenologyClassesInspector() {
                         {stale && <Chip tone="warning">stale</Chip>}
                       </span>
                       <span className="block text-[11px] text-[var(--text-muted)]">
-                        {relativeTime(Date.parse(r.createdAt))} · {r.kind === 'applied' ? 'saved model' : r.model.training?.sampled ? 'sampled fit' : 'full fit'}
+                        {r.domain?.name ?? 'Whole site'} · {relativeTime(Date.parse(r.createdAt))} · {r.kind === 'applied' ? 'saved model' : r.model.training?.sampled ? 'sampled fit' : 'full fit'}
                       </span>
                     </button>
                     {confirming === r.runId ? (
@@ -321,7 +322,7 @@ function ImportModelCard() {
       const raw = JSON.parse(await file.text()) as unknown;
       // Checked here for a quick answer, and again in the worker before use.
       const model = validateModel(raw, site.manifest.siteId);
-      await train(site.manifest, { years, k: model.kmeans.k, sampleSize: 0 }, raw);
+      await train(site.manifest, { years, domain: config?.domain, k: model.kmeans.k, sampleSize: 0 }, raw);
     } catch (err) {
       setError(err instanceof SyntaxError ? "That file isn't valid JSON." : err instanceof Error ? err.message : String(err));
     }
@@ -330,7 +331,7 @@ function ImportModelCard() {
   return (
     <Card title="Apply a saved model" subtitle="Reuse a model.json on this site">
       <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
-        Runs the saved model on {years.join(', ')} without retraining. The file is checked first.
+        Runs the saved model on {config?.domain?.name ?? 'the whole site'} for {years.join(', ')} without retraining. The file is checked first.
       </p>
       <input
         ref={inputRef}

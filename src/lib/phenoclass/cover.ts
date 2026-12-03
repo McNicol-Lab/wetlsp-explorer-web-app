@@ -68,7 +68,8 @@ export function annualCover(year: number, labels: Uint8Array, status: Uint8Array
   const counts = new Array(k + 1).fill(0);
   const statusCounts = [0, 0, 0, 0, 0];
   for (let i = 0; i < labels.length; i++) {
-    statusCounts[status[i]]++;
+    const code = status[i];
+    statusCounts[code] = (statusCounts[code] ?? 0) + 1;
     const v = labels[i];
     if (v >= 1 && v <= k) counts[v]++;
   }
@@ -76,7 +77,7 @@ export function annualCover(year: number, labels: Uint8Array, status: Uint8Array
   if (classified !== statusCounts[STATUS.ELIGIBLE]) {
     throw new Error(`${year}: ${classified} labelled cells but ${statusCounts[STATUS.ELIGIBLE]} eligible ones; the label array is inconsistent.`);
   }
-  const footprint = labels.length - statusCounts[STATUS.NO_PRODUCT];
+  const footprint = labels.length - statusCounts[STATUS.NO_PRODUCT] - (statusCounts[STATUS.OUTSIDE_DOMAIN] ?? 0);
   return {
     year,
     gridCells: labels.length,

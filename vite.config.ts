@@ -77,7 +77,7 @@ export default defineConfig(({ mode }) => ({
       filename: 'sw.ts',
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['icons/*.png', 'icons/*.svg', 'catalog/*.csv', 'fonts/*'],
+      includeAssets: ['icons/*.png', 'icons/*.svg', 'catalog/*.csv', 'catalog/*.json', 'fonts/*'],
       manifest: {
         name: 'WetLSP Explorer',
         short_name: 'WetLSP',

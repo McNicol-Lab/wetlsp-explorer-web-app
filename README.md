@@ -79,7 +79,8 @@ files. Both single-file and batched `_ds` datasets work.
 | **Time Series** | Line chart of daily mean EVI with its interquartile band and estimated green-up, peak and green-down dates; overlay years; show every pixel; compare regions; export results. |
 | **Pixel Map** | Select pixels, draw regions or import them from a shapefile, lay a GeoTIFF or NetCDF underneath, then inspect the time series. |
 | **Phenometrics** | Examine timing, greenness, and quality layers; compare up to four site-years. |
-| **Catalog** | Search the bundled 95-site catalog and export site information. |
+| **Region classification** | In Pixel Map, draw boxes or lassos with **Add region**, then choose **Classify checked regions**. For later runs, export **All regions (GeoJSON)** and use **Phenology Classes → Build model → Load region GeoJSON**. Training and cover use the union of the polygons. |
+| **Catalog** | Search the bundled 108-site catalog and export site information. |
 | **Phenology Classes** | Group a site's pixels into classes with similar seasonal cycles; map them per year and as a multi-year consensus, measure class cover, draw synthetic class waveforms, and export georeferenced GeoTIFFs. |
 
 ## Phenology classes
@@ -243,7 +244,7 @@ WetLSP Explorer is a viewer. It does not include or process satellite imagery.
 - **Sample sites and catalog.** The sample sites come from the lab's
   [wetlsp-sample-data](https://github.com/McNicol-Lab/wetlsp-sample-data/releases/tag/v2)
   release, which holds each site's annual phenometrics and spline-smoothed
-  daily EVI. Release v3, being prepared, adds the per-acquisition EVI. The bundled 95-site catalog ([details](public/catalog/README.md)) is
+  daily EVI. Release v3, being prepared, adds the per-acquisition EVI. The bundled 108-site catalog ([details](public/catalog/README.md)) is
   the WetLSP site catalog. Site IDs (for example `US-BZF`) follow FLUXNET
   naming and refer to eddy-covariance flux tower sites. The catalog's
   `base_network` column lists AmeriFlux and European flux network
