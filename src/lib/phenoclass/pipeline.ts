@@ -40,6 +40,7 @@ import { computeConsensus, consensusAvailable, consensusPolicy } from './consens
 import { annualCover, consensusCover, type AnnualCover } from './cover';
 import { MedianAccumulator } from './summary';
 import { reconstructWaveform } from './waveform';
+import { masksForDomain, type ClassificationDomain } from './domain';
 import { gridMismatch, type GridSpec } from './grid';
 import { CLASS_COLORS } from './palette';
 import {
@@ -99,7 +100,8 @@ export interface Inspection {
   crossYear: string[];
 }
 
-export async function inspectYears(sources: YearSource[], ctx: PipelineContext): Promise<Inspection> {
+export async function inspectYears(sources: YearSource[], ctx: PipelineContext, domain?: ClassificationDomain): Promise<Inspection> {
+  const maskFor = masksForDomain(domain);
   const years: YearInspection[] = [];
   const grids: Array<{ year: number; grid: GridSpec }> = [];
   for (const [i, src] of sources.entries()) {
@@ -127,7 +129,7 @@ export async function inspectYears(sources: YearSource[], ctx: PipelineContext):
       row.cellAreaM2 = grid.cellAreaM2;
       row.problems = schemaProblems(input.vars, input.width, input.height);
       if (row.problems.length === 0) {
-        const f = extractYear(input);
+        const f = extractYear(input, maskFor(grid));
         assertIntegerFeatures(f);
         row.statusCounts = f.statusCounts;
         row.eligible = f.statusCounts[STATUS.ELIGIBLE];
@@ -175,6 +177,7 @@ async function passA(
   ctx: PipelineContext,
   sample: { size: number; seed: number } | null,
   phaseShare: [number, number],
+  maskFor: ReturnType<typeof masksForDomain>,
 ): Promise<PassA> {
   const acc = new ScalerAccumulator(N_FEATURES);
   const colMin = new Float64Array(N_SUMMARY).fill(Infinity);
@@ -192,7 +195,7 @@ async function passA(
     ctx.progress({ phase: `Reading ${src.year}`, fraction: p0 + ((p1 - p0) * i) / sources.length, detail: `${i + 1} of ${sources.length}` });
     await ctx.checkpoint();
     const loaded = await src.load();
-    const f = extractYear(loaded.input);
+    const f = extractYear(loaded.input, maskFor(loaded.grid));
     assertIntegerFeatures(f);
     if (!grid) grid = loaded.grid;
     else {
@@ -260,6 +263,7 @@ async function passA(
 /* ---------------------------------------------------------- diagnostics */
 
 export interface DiagnosticsOptions {
+  domain?: ClassificationDomain;
   kMin?: number;
   kMax?: number;
   nInit?: number;
@@ -276,7 +280,7 @@ export async function runDiagnostics(sources: YearSource[], opts: DiagnosticsOpt
   const sampleSize = opts.sampleSize ?? DIAGNOSTIC_SAMPLE;
   const silSize = opts.silhouetteSize ?? SILHOUETTE_SAMPLE;
 
-  const a = await passA(sources, ctx, { size: sampleSize, seed }, [0, 0.25]);
+  const a = await passA(sources, ctx, { size: sampleSize, seed }, [0, 0.25], masksForDomain(opts.domain));
   const { rows, n } = a.train!;
   transform(rows, n, a.scaler, rows);
 
@@ -292,7 +296,8 @@ export async function runDiagnostics(sources: YearSource[], opts: DiagnosticsOpt
   for (let i = 0; i < m; i++) sub.set(rows.subarray(perm[i] * N_FEATURES, (perm[i] + 1) * N_FEATURES), i * N_FEATURES);
 
   const points: DiagnosticsResult['points'] = [];
-  const ks = Array.from({ length: kMax - kMin + 1 }, (_, i) => kMin + i);
+  if (n < kMin) throw new Error(`Diagnostics need at least ${kMin} eligible pixel-years.`);
+  const ks = Array.from({ length: Math.min(n, kMax) - kMin + 1 }, (_, i) => kMin + i);
   for (const [ki, k] of ks.entries()) {
     const base = 0.25 + (0.75 * ki) / ks.length;
     const span = 0.75 / ks.length;
@@ -328,6 +333,7 @@ export async function runDiagnostics(sources: YearSource[], opts: DiagnosticsOpt
 /* -------------------------------------------------------------- training */
 
 export interface TrainOptions {
+  domain?: ClassificationDomain;
   siteId: string;
   k: number;
   nInit?: number;
@@ -365,7 +371,8 @@ export async function trainAndClassify(
 
   /* Pass A */
   const tA = performance.now();
-  const a = await passA(sources, ctx, applying ? null : { size: opts.sampleSize, seed }, [0, applying ? 0.3 : 0.25]);
+  const maskFor = masksForDomain(opts.domain);
+  const a = await passA(sources, ctx, applying ? null : { size: opts.sampleSize, seed }, [0, applying ? 0.3 : 0.25], maskFor);
   lap('passA', tA);
   if (!applying && a.eligible < k) {
     throw new Error(`Only ${a.eligible} eligible pixel-years in the selected years, fewer than the ${k} classes requested.`);
@@ -410,6 +417,7 @@ export async function trainAndClassify(
     fitInfo = { inertia: res.inertia, nIter: res.nIter, converged: res.converged };
     if (!res.converged) warnings.push(`The fit stopped at ${maxIter} iterations before it fully settled.`);
     training = {
+      domain: opts.domain,
       years,
       eligibleRows: a.eligible,
       perYearEligible: a.perYearEligible,
@@ -446,7 +454,7 @@ export async function trainAndClassify(
     ctx.progress({ phase: `Classifying ${src.year}`, fraction: bStart + (bSpan * yi) / sources.length, detail: `${yi + 1} of ${sources.length}` });
     await ctx.checkpoint();
     const loaded = await src.load();
-    const f: YearFeatures = extractYear(loaded.input);
+    const f: YearFeatures = extractYear(loaded.input, maskFor(loaded.grid));
     const m = f.index.length;
     if (m !== a.perYearEligible[String(src.year)]) throw new Error(`${src.year} changed while it was being classified.`);
     const labels = new Uint8Array(n);
@@ -465,7 +473,7 @@ export async function trainAndClassify(
       await ctx.checkpoint();
     }
     const footprint = new Uint8Array(n);
-    for (let i = 0; i < n; i++) footprint[i] = f.status[i] === STATUS.NO_PRODUCT ? 0 : 1;
+    for (let i = 0; i < n; i++) footprint[i] = f.status[i] === STATUS.NO_PRODUCT || f.status[i] === STATUS.OUTSIDE_DOMAIN ? 0 : 1;
     labelsByYear.push(labels);
     footprintByYear.push(footprint);
     annualMedians[String(src.year)] = yAcc;
@@ -545,7 +553,7 @@ export async function trainAndClassify(
           scale: scaler.scale,
           variance: scaler.variance,
           nSamples: scaler.nSamples,
-          population: 'All eligible pixel-years of the training years',
+          population: opts.domain ? 'All eligible pixel-years inside the training regions' : 'All eligible pixel-years of the training years',
         },
         kmeans: {
           k,
@@ -565,6 +573,7 @@ export async function trainAndClassify(
 
   const manifest: RunManifest = {
     schema: 'wetlsp-phenoclass-run',
+    domain: opts.domain,
     schemaVersion: RUN_SCHEMA_VERSION,
     runId,
     siteId: opts.siteId,

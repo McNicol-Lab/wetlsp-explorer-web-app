@@ -19,7 +19,7 @@ const slug = (s: string) => s.replace(/[^\w.-]+/g, '-');
 export const runSlug = (m: RunManifest) => `${slug(m.siteId)}_k${m.model.kmeans.k}_${m.runId.split('-').slice(1).join('')}`;
 
 function describe(m: RunManifest, what: string): string {
-  return `WetLSP Explorer phenology classes: ${what}. Site ${m.siteId}; model ${m.model.modelId}; k=${m.model.kmeans.k}; years ${m.years.join(', ')}; run ${m.runId}. ${m.encoding.classIds}`;
+  return `WetLSP Explorer phenology classes: ${what}. Site ${m.siteId}; domain ${m.domain?.name ?? 'whole site'}; model ${m.model.modelId}; k=${m.model.kmeans.k}; years ${m.years.join(', ')}; run ${m.runId}. ${m.encoding.classIds}`;
 }
 
 export function annualGeoTiff(m: RunManifest, year: number, labels: Uint8Array): Uint8Array {
@@ -86,6 +86,7 @@ export function coverCsv(m: RunManifest): string {
     for (const s of [STATUS.QA_REJECTED, STATUS.MISSING_CYCLE1, STATUS.MISSING_CYCLE2] as const) {
       rows.push([m.siteId, m.runId, String(a.year), String(a.year), `excluded:${s}`, c.statusCounts[s], '', fmt((100 * c.statusCounts[s]) / Math.max(1, c.footprintCells)), fmt(c.cellAreaM2 === null ? null : c.statusCounts[s] * c.cellAreaM2, 1), c.classifiedCells, c.footprintCells, c.gridCells, STATUS_LABELS[s]]);
     }
+    if (m.domain) rows.push([m.siteId, m.runId, String(a.year), String(a.year), 'outside_domain', c.statusCounts[STATUS.OUTSIDE_DOMAIN] ?? 0, '', '', '', c.classifiedCells, c.footprintCells, c.gridCells, STATUS_LABELS[STATUS.OUTSIDE_DOMAIN]]);
     rows.push([m.siteId, m.runId, String(a.year), String(a.year), 'outside_footprint', c.statusCounts[STATUS.NO_PRODUCT], '', '', '', c.classifiedCells, c.footprintCells, c.gridCells, STATUS_LABELS[STATUS.NO_PRODUCT]]);
   }
   if (m.consensus) {
@@ -149,6 +150,7 @@ export function modelJson(m: RunManifest): string {
 export function coverJson(m: RunManifest): string {
   return JSON.stringify({
     schema: 'wetlsp-class-cover',
+    domain: m.domain,
     schemaVersion: 1,
     siteId: m.siteId,
     runId: m.runId,
@@ -159,7 +161,7 @@ export function coverJson(m: RunManifest): string {
     grid: m.grid,
     definitions: {
       pctClassified: 'Percent of cells that received a class in this period.',
-      pctFootprint: 'Percent of cells with a valid QA code (consensus: in any selected year).',
+      pctFootprint: 'Percent of cells within the classification domain with a valid QA code (consensus: in any selected year).',
       areaM2: 'Planar square metres in a metric projected CRS; null otherwise.',
       statusCodes: STATUS_LABELS,
       classIds: 'Classes are 1 through k and refer only to this model; they are not vegetation types.',
@@ -194,6 +196,7 @@ re-implemented in TypeScript. Differences from the notebook, by design:
 
 ## Training
 
+- Classification domain: ${m.domain ? `${m.domain.name} (see domain.geojson). Includes cell centres inside any region, with holes excluded.` : 'Whole site.'}
 - Years: ${m.years.join(', ')}
 - Features: 21, in this order: ${m.model.featureOrder.join(', ')}
 - Timing features are days since the pixel's own cycle-1 onset (OGI), modulo 365 (also in leap years).
@@ -222,7 +225,7 @@ ${t ? `- K-means: ${t.sampled ? `**sampled fit**, ${t.sampleSize.toLocaleString(
 ## Units and definitions
 
 - Grid: ${m.grid.width} × ${m.grid.height} cells, EPSG:${m.grid.epsg ?? 'unknown'}${m.grid.crsName ? ` (${m.grid.crsName})` : ''}, GeoTransform ${m.grid.geoTransform.join(', ')}. Rows run north to south.
-- Footprint: cells where the product has a valid QA code in that year (consensus: in any selected year).
+- Footprint: cells in the classification domain where the product has a valid QA code in that year (consensus: in any selected year).
 - Areas are planar areas in the projected CRS${m.grid.cellAreaM2 ? ` (${m.grid.cellAreaM2} m² per cell)` : '; this CRS is not metric, so areas are not given'}.
 - Class summaries are medians over pixel-years in stored units: EVImax/EVIamp × 10⁴, EVIarea × 10², timing in days since onset.
 - ${m.waveforms.note}
@@ -247,6 +250,7 @@ export function bundleEntries(m: RunManifest, arrays: RunArrays, pngs: Array<{ n
     { path: `${root}/waveforms_pooled.csv`, data: waveformCsv(m, 'pooled') },
     ...m.years.map((y) => ({ path: `${root}/waveforms_${y}.csv`, data: waveformCsv(m, String(y)) })),
   ];
+  if (m.domain) entries.push({ path: `${root}/domain.geojson`, data: JSON.stringify(m.domain) });
   for (const y of m.years) {
     const l = arrays.labels[String(y)];
     if (l) entries.push({ path: `${root}/geotiff/classes_${y}.tif`, data: annualGeoTiff(m, y, l) as Uint8Array<ArrayBuffer> });

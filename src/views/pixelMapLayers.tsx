@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BitmapLayer, PolygonLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import type { Layer, PickingInfo } from '@deck.gl/core';
 import { Download, Eye, EyeOff, Layers, LineChart, Shuffle, Trash2, Upload, X } from 'lucide-react';
+import { readDomain } from '@/lib/phenoclass/domain';
+import { usePhenoclassStore } from '@/store/usePhenoclassStore';
 import { Button, Card, Field, Select, Slider } from '@/components/ui';
 import { useActiveSite, useAppStore, useOverlay, useRegions, type Region } from '@/store/useAppStore';
 import { extractShapes } from '@/engine/queries';
@@ -538,6 +540,23 @@ export function RegionsCard() {
   const sampled = regions.some((r) => r.pool.length > cap);
   const siteId = site?.manifest.siteId ?? 'site';
 
+  const geoJson = (list: Region[]) => regionsToGeoJson(list.map((r) => ({ ...r, pixelCount: r.pool.length })), siteId);
+  const exportBoundaries = (list: Region[]) => downloadBlob(
+    new Blob([geoJson(list)], { type: 'application/geo+json' }),
+    timestampedName([siteId, 'regions'], 'geojson'),
+  );
+  const classifyRegions = () => {
+    try {
+      const domain = readDomain(geoJson(enabled), enabled.map((r) => r.name).join(', '));
+      const classifier = usePhenoclassStore.getState();
+      classifier.setConfig(siteId, { domain });
+      classifier.setSection('build');
+      setView('phenoclasses');
+    } catch (err) {
+      useAppStore.getState().toast({ kind: 'error', title: 'Cannot use these boundaries', detail: String(err) });
+    }
+  };
+
   const exportMembership = () => {
     const g = site?.geometry;
     if (!g) return;
@@ -638,22 +657,24 @@ export function RegionsCard() {
           </Button>
         </div>
         {regions.length > 0 && (
+          <Button size="sm" className="w-full" onClick={classifyRegions} disabled={!enabled.length || !site?.manifest.netcdf.length}>
+            Classify checked regions ({enabled.length})
+          </Button>
+        )}
+        {regions.length > 0 && (
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px]">
             <button
               className="text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--text)]"
-              onClick={() =>
-                downloadBlob(
-                  new Blob(
-                    [regionsToGeoJson(regions.map((r) => ({ ...r, pixelCount: r.pool.length })), siteId)],
-                    { type: 'application/geo+json' },
-                  ),
-                  timestampedName([siteId, 'regions'], 'geojson'),
-                )
-              }
+              onClick={() => exportBoundaries(regions)}
             >
               <Download size={11} className="mr-0.5 inline" />
-              Regions (GeoJSON)
+              All regions (GeoJSON)
             </button>
+            {enabled.length > 0 && enabled.length !== regions.length && (
+              <button className="text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--text)]" onClick={() => exportBoundaries(enabled)}>
+                Checked regions (GeoJSON)
+              </button>
+            )}
             <button className="text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--text)]" onClick={exportMembership}>
               <Download size={11} className="mr-0.5 inline" />
               Pixels per region (CSV)

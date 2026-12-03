@@ -1,5 +1,5 @@
 /** Build model: choose years and k, check the data, run diagnostics, train. */
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Play, ScanSearch, Sigma } from 'lucide-react';
 import { Button, Card, Field, Segmented, Select } from '@/components/ui';
 import { PlotlyChart } from '@/components/PlotlyChart';
@@ -19,6 +19,7 @@ import type { SiteManifest } from '@/lib/types';
 import type { Inspection } from '@/lib/phenoclass/pipeline';
 import { defaultConfig, inputKey, usePhenoclassStore } from '@/store/usePhenoclassStore';
 import { useDark } from '../shared';
+import { readDomain } from '@/lib/phenoclass/domain';
 import { JobPanel } from './JobPanel';
 
 export function BuildModelSection({ manifest }: { manifest: SiteManifest }) {
@@ -33,7 +34,7 @@ export function BuildModelSection({ manifest }: { manifest: SiteManifest }) {
   const { inspect, diagnose, train } = usePhenoclassStore.getState();
 
   const allYears = useMemo(() => manifest.netcdf.map((n) => n.year).sort((a, b) => a - b), [manifest.netcdf]);
-  const key = inputKey(manifest, cfg.years);
+  const key = inputKey(manifest, cfg.years, cfg.domain);
   const checked = inspection?.key === key ? inspection.result : null;
   const diag = diagnostics?.key === key ? diagnostics.result : null;
   const busy = job !== null;
@@ -61,6 +62,7 @@ export function BuildModelSection({ manifest }: { manifest: SiteManifest }) {
   return (
     <div className="grid h-full min-h-0 grid-cols-1 gap-3 overflow-y-auto p-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="space-y-3">
+        <DomainPicker key={siteId} manifest={manifest} />
         <Card title="1 · Pick years" subtitle={`One model for ${siteId}, trained on all the years you pick`}>
           <div className="space-y-3">
             <Field label="Years" hint={`${cfg.years.length} selected`}>
@@ -123,7 +125,7 @@ export function BuildModelSection({ manifest }: { manifest: SiteManifest }) {
               </Select>
             </Field>
             <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
-              A pixel-year is one pixel in one year. Only the model fit uses the sample; every usable pixel in every selected year is classified.
+              A pixel-year is one pixel in one year. Only the model fit uses the sample; every usable pixel in the classification domain is classified for each selected year.
             </p>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-[var(--bg-sunken)] px-3 py-2 text-[12px]">
               <dt className="text-[var(--text-faint)]">Method</dt>
@@ -214,6 +216,47 @@ export function BuildModelSection({ manifest }: { manifest: SiteManifest }) {
         )}
       </div>
     </div>
+  );
+}
+
+function DomainPicker({ manifest }: { manifest: SiteManifest }) {
+  const { siteId } = manifest;
+  const domain = usePhenoclassStore((s) => s.config[siteId]?.domain);
+  const busy = usePhenoclassStore((s) => Boolean(s.job));
+  const setConfig = usePhenoclassStore((s) => s.setConfig);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+  const [reading, setReading] = useState(false);
+
+  async function importFile(file: File) {
+    setReading(true);
+    setError('');
+    try {
+      const next = readDomain(await file.text(), file.name);
+      setConfig(siteId, { domain: next });
+    } catch (err) {
+      setError(err instanceof SyntaxError ? 'Invalid GeoJSON file.' : String(err));
+    } finally {
+      setReading(false);
+    }
+  }
+
+  return (
+    <Card title="Classification domain" subtitle={domain ? `${domain.name} · ${domain.features.length} region(s)` : 'Whole site'}>
+      <p className="mb-2 text-[12px] text-[var(--text-muted)]">
+        Use boundaries from Pixel Map or a WGS84 polygon file. A cell counts once if its centre falls inside any region.
+      </p>
+      <input ref={fileInput} type="file" className="hidden" accept=".geojson,.json,application/geo+json" onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (file) void importFile(file);
+      }} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={busy || reading} onClick={() => fileInput.current?.click()}>Load region GeoJSON</Button>
+        {domain && <Button size="sm" disabled={busy || reading} onClick={() => { setError(''); setConfig(siteId, { domain: undefined }); }}>Use whole site</Button>}
+      </div>
+      {error && <Notice tone="danger">{error} Active domain: {domain?.name ?? 'whole site'}.</Notice>}
+    </Card>
   );
 }
 

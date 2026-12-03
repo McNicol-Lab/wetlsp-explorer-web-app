@@ -19,6 +19,7 @@ import {
 } from './constants';
 import type { AnnualCover, ConsensusCover } from './cover';
 import type { ConsensusPolicy } from './consensus';
+import type { ClassificationDomain } from './domain';
 import type { GridSpec } from './grid';
 import type { ClassSummary } from './summary';
 import type { Waveform } from './waveform';
@@ -64,6 +65,7 @@ export interface PhenoclassModel {
     implementation: string;
   };
   training: {
+    domain?: ClassificationDomain;
     years: number[];
     eligibleRows: number;
     perYearEligible: Record<string, number>;
@@ -88,6 +90,7 @@ export interface DiagnosticsResult {
 }
 
 export interface RunManifest {
+  domain?: ClassificationDomain;
   schema: 'wetlsp-phenoclass-run';
   schemaVersion: number;
   runId: string;

@@ -103,7 +103,7 @@ function qaClass(v: number, d: VariableData): number | null {
  * Extract the 21 clustering features for every eligible cell of one year.
  * Throws when the schema is unusable; individual bad cells only get a status.
  */
-export function extractYear(input: YearInput): YearFeatures {
+export function extractYear(input: YearInput, mask?: Uint8Array): YearFeatures {
   const { width, height, vars, year } = input;
   const problems = schemaProblems(vars, width, height);
   if (problems.length) throw new Error(`${year}: ${problems.join(' ')}`);
@@ -120,10 +120,10 @@ export function extractYear(input: YearInput): YearFeatures {
   const c2Timing = CYCLE2_TIMING.map(V);
 
   const status = new Uint8Array(n);
-  const statusCounts = [0, 0, 0, 0, 0];
+  const statusCounts = new Array<number>(mask ? 6 : 5).fill(0);
   // First pass: status only, so the feature buffer can be sized exactly.
   for (let i = 0; i < n; i++) {
-    const s = cellStatus(i);
+    const s = mask && !mask[i] ? STATUS.OUTSIDE_DOMAIN : cellStatus(i);
     status[i] = s;
     statusCounts[s]++;
   }

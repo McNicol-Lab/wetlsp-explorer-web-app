@@ -5,6 +5,7 @@
  * OPFS directory. Nothing here touches the display pipeline's downsampled
  * rasters.
  */
+import type { ClassificationDomain } from '@/lib/phenoclass/domain';
 import { serve, type HandlerContext } from '@/lib/rpc';
 import { readSiteFile } from '@/lib/opfs';
 import { decodeYear, sha256Hex, withH5File } from '@/lib/phenoclass/h5source';
@@ -29,6 +30,7 @@ export interface YearFile {
 }
 
 export interface TrainRequest {
+  domain?: ClassificationDomain;
   k: number;
   sampleSize: number;
   diagnostics: DiagnosticsResult | null;
@@ -77,8 +79,8 @@ function pipelineCtx(ctx: HandlerContext): PipelineContext {
 }
 
 const handlers = {
-  async inspect(ctx: HandlerContext, siteId: string, files: YearFile[]): Promise<Inspection> {
-    return inspectYears(sources(siteId, files, ctx), pipelineCtx(ctx));
+  async inspect(ctx: HandlerContext, siteId: string, files: YearFile[], domain?: ClassificationDomain): Promise<Inspection> {
+    return inspectYears(sources(siteId, files, ctx), pipelineCtx(ctx), domain);
   },
 
   async diagnose(ctx: HandlerContext, siteId: string, files: YearFile[], opts: DiagnosticsOptions): Promise<DiagnosticsResult> {
@@ -92,7 +94,7 @@ const handlers = {
     try {
       return await trainAndClassify(
         sources(siteId, files, ctx),
-        { siteId, k: model ? model.kmeans.k : req.k, sampleSize: req.sampleSize, diagnostics: req.diagnostics, model, runId },
+        { siteId, domain: req.domain, k: model ? model.kmeans.k : req.k, sampleSize: req.sampleSize, diagnostics: req.diagnostics, model, runId },
         pipelineCtx(ctx),
         { write: (name, data) => writeRunFile(siteId, runId, name, data) },
       );

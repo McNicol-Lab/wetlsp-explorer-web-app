@@ -20,7 +20,7 @@ export async function runSmoke(window) {
     const previous = await (await file.getFile()).text();
     const writer = await file.createWritable(); await writer.write('persistent'); await writer.close();
     const catalog = await (await fetch('/catalog/wetlsp_site_catalog.csv')).text();
-    if (catalog.trim().split('\\n').length < 96) throw new Error('Bundled catalog missing');
+    if (catalog.trim().split('\\n').length !== 109) throw new Error('Bundled catalog missing');
     const html = await (await fetch('/')).text();
     const scripts = [...html.matchAll(/(?:src|href)="([^" ]+\\.js)"/g)].map(m => m[1]);
     const duckdbUrl = scripts.find(s => s.includes('/duckdb-'));

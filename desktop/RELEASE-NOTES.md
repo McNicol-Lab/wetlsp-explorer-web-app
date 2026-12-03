@@ -1,3 +1,11 @@
+**New in v1.6.0**
+
+- Draw regions on Pixel Map and choose **Classify checked regions** to open Phenology Classes with those boundaries. To reuse a boundary file later, choose **Load region GeoJSON** in Build model.
+- Regional runs use raster cell centres inside the union of the polygons for fitting, classification, and cover. Holes are excluded, and the results ZIP includes the boundaries.
+- The bundled Catalog and Overview map now use the lab’s updated 108-site catalog.
+
+---
+
 **New in v1.5.0: a redesigned interface, new seasonal and spatial views, and faster sample downloads.**
 
 - **New layout.** Views move to a collapsible sidebar with datasets and

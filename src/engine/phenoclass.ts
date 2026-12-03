@@ -1,4 +1,5 @@
 /** Main-thread client for the phenology-classification worker. */
+import type { ClassificationDomain } from '@/lib/phenoclass/domain';
 import { WorkerClient } from '@/lib/rpc';
 import type { ProgressEvent, SiteManifest } from '@/lib/types';
 import type { DiagnosticsOptions, Inspection } from '@/lib/phenoclass/pipeline';
@@ -25,8 +26,8 @@ export function yearFiles(manifest: SiteManifest, years: number[]): YearFile[] {
     });
 }
 
-export function inspectSite(manifest: SiteManifest, years: number[], opts: JobOptions = {}): Promise<Inspection> {
-  return client.call('inspect', [manifest.siteId, yearFiles(manifest, years)], opts);
+export function inspectSite(manifest: SiteManifest, years: number[], opts: JobOptions = {}, domain?: ClassificationDomain): Promise<Inspection> {
+  return client.call('inspect', [manifest.siteId, yearFiles(manifest, years), domain], opts);
 }
 
 export function diagnoseSite(

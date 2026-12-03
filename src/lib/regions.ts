@@ -361,12 +361,12 @@ export function regionsToGeoJson(regions: RegionGeometry[], siteId: string): str
     features: regions.map((r) => ({
       type: 'Feature',
       properties: {
+        ...(r.attributes ?? {}),
         region_id: r.id,
         region_name: r.name,
         source: r.source,
         site_id: siteId,
         pixels_in_region: r.pixelCount,
-        ...(r.attributes ?? {}),
       },
       geometry:
         r.polygons.length === 1

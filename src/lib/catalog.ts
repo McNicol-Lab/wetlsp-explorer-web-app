@@ -76,11 +76,14 @@ export function parseCatalogJson(text: string): CatalogSite[] {
   const data = JSON.parse(text) as unknown;
   const arr = Array.isArray(data)
     ? data
-    : Array.isArray((data as { sites?: unknown }).sites)
+    : Array.isArray((data as { sites?: unknown } | null)?.sites)
       ? ((data as { sites: unknown[] }).sites)
       : [];
   return arr
-    .map((row) => rowToSite(row as Record<string, string>))
+    .filter((row) => row && typeof row === 'object' && !Array.isArray(row))
+    .map((row) => rowToSite(Object.fromEntries(
+      Object.entries(row).map(([key, value]) => [key, value == null ? '' : String(value)])
+    )))
     .filter((s): s is CatalogSite => s !== null);
 }
 
@@ -107,7 +110,7 @@ export async function loadCatalog(): Promise<CatalogLoad> {
   }
 
   try {
-    const res = await fetch(BUNDLED_URL, { cache: 'force-cache' });
+    const res = await fetch(BUNDLED_URL, { cache: 'no-cache' });
     if (!res.ok) throw new Error(String(res.status));
     const sites = parseCatalogCsv(await res.text());
     return { sites, source: sites.length ? 'bundled' : 'none' };

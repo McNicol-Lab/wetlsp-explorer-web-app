@@ -144,6 +144,7 @@ export const STATUS = {
   MISSING_CYCLE1: 3,
   /** A usable second cycle was declared, but one of its values is missing. */
   MISSING_CYCLE2: 4,
+  OUTSIDE_DOMAIN: 5,
 } as const;
 export type StatusCode = (typeof STATUS)[keyof typeof STATUS];
 
@@ -153,4 +154,5 @@ export const STATUS_LABELS: Record<StatusCode, string> = {
   2: 'Low quality (QA 4)',
   3: 'Missing a cycle 1 value',
   4: 'Missing a cycle 2 value',
+  5: 'Outside classification domain',
 };
