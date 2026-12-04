@@ -6,18 +6,19 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BitmapLayer } from '@deck.gl/layers';
-import { Layers, Maximize2, Plus, X } from 'lucide-react';
+import { Layers, Plus, X } from 'lucide-react';
 import { FigureMenu } from '@/components/FigureMenu';
 import { canvasToBlob, copyImage, elementToBlob } from '@/lib/figure';
 import { MapCanvas, type MapCanvasHandle } from '@/components/MapCanvas';
 import {
   IDENTITY_VIEW, RasterFigure, type FigureView, type Probe, type RasterFigureHandle,
 } from '@/components/RasterFigure';
+import { FigureControls } from '@/components/FigureControls';
 import { Raster3D, type Raster3DHandle } from '@/components/Raster3D';
 import { Button, Card, Chip, EmptyState, Field, Segmented, Slider, Toggle } from '@/components/ui';
 import { useActiveSite, useAppStore } from '@/store/useAppStore';
 import { ErrorPanel, LoadingPanel, useAsyncData, useBasemap, useDark } from './shared';
-import { PhenoSeason } from './PhenoSeason';
+import { PhenoInsights } from './insights/PhenoInsights';
 import { describeState, layerStateOf, useLayerAvailability } from '@/lib/layerAvailability';
 import clsx from 'clsx';
 import { DEFAULT_CELL_BUDGET, getNetcdfInfo, intersectLayers, readRaster } from '@/engine/netcdf';
@@ -28,7 +29,7 @@ import { doyToDateLabel, formatCount, formatValue } from '@/lib/format';
 import { downloadBlob, exportBackground, figureCard, timestampedName } from '@/lib/export';
 import type { NetcdfInfo, RasterSlice } from '@/lib/types';
 
-type Mode = 'season' | 'figure' | 'map' | 'relief';
+type Mode = 'figure' | 'map' | 'relief' | 'insights';
 
 interface PanelData {
   siteId: string;
@@ -45,8 +46,9 @@ export function PhenometricsView() {
   const update = useAppStore((s) => s.updatePhenometrics);
   const dark = useDark();
   const basemap = useBasemap();
-  const [mode, setMode] = useState<Mode>('season');
-  const seasonRef = useRef<HTMLDivElement>(null);
+  const [mode, setMode] = useState<Mode>('figure');
+  const insightsRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<FigureView>(IDENTITY_VIEW);
   const [probe, setProbe] = useState<(Probe & { panel: number }) | null>(null);
   const figureRefs = useRef<Array<RasterFigureHandle | null>>([]);
@@ -256,7 +258,7 @@ export function PhenometricsView() {
   const rows = (rasters.data?.length ?? 0) <= 2 ? 1 : 2;
 
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
+    <div ref={rootRef} className="figure-root card flex h-full flex-col overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-2.5">
         <div className="flex items-center gap-2">
           <Segmented
@@ -264,44 +266,39 @@ export function PhenometricsView() {
             value={mode}
             onChange={setMode}
             options={[
-              { value: 'season', label: 'Season', title: 'Every year of the active site: seasonal profile, ring and distributions' },
               { value: 'figure', label: 'Figure', title: 'Equal-aspect axes in projected metres' },
               { value: 'map', label: 'Map', title: 'Georeferenced over a basemap' },
               { value: 'relief', label: '3D relief', title: 'Extruded surface with orbit controls' },
+              { value: 'insights', label: 'Insights', title: 'Widgets for the selected layer across every year of the site' },
             ]}
           />
-          {displayedLayer && mode !== 'season' && (
+          {displayedLayer && mode !== 'insights' && (
             <Chip tone="accent" title={layerInfo(displayedLayer).description}>
               {displayedLayer}
             </Chip>
           )}
-          {mode !== 'season' && rasters.data?.[0]?.slice && rasters.data[0].slice.downsample > 1 && (
+          {mode !== 'insights' && rasters.data?.[0]?.slice && rasters.data[0].slice.downsample > 1 && (
             <Chip title={`Mean-pooled ${rasters.data[0].slice.downsample}× to stay inside the cell budget`}>
               {rasters.data[0].slice.downsample}× pooled
             </Chip>
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          <span role="status" className={mode === 'season' ? 'hidden' : 'text-[11px] text-[var(--text-muted)]'}>
+          <span role="status" className={mode === 'insights' ? 'hidden' : 'text-[11px] text-[var(--text-muted)]'}>
             {infos.loading || rasters.loading
               ? `Loading ${panels.length} ${panels.length === 1 ? 'panel' : 'panels'}…`
               : `${renderedPanels} ${renderedPanels === 1 ? 'panel' : 'panels'} rendered`}
           </span>
-          {mode === 'figure' && (
-            <Button size="sm" icon={<Maximize2 size={13} />} onClick={() => setView(IDENTITY_VIEW)}>
-              Reset zoom
-            </Button>
-          )}
           <FigureMenu
-            disabled={mode === 'season' ? !site?.manifest.netcdf.length : renderedPanels === 0}
+            disabled={mode === 'insights' ? !site?.manifest.netcdf.length : renderedPanels === 0}
             actions={
-              mode === 'season'
+              mode === 'insights'
                 ? {
                     save: async () => {
-                      if (!seasonRef.current) throw new Error('The season view is not ready yet.');
-                      downloadBlob(await elementToBlob(seasonRef.current, exportBackground()), timestampedName([site?.manifest.siteId, 'season'], 'png'));
+                      if (!insightsRef.current) throw new Error('The insights view is not ready yet.');
+                      downloadBlob(await elementToBlob(insightsRef.current, exportBackground()), timestampedName([site?.manifest.siteId, layer ?? 'layer', 'insights'], 'png'));
                     },
-                    copy: () => copyImage(seasonRef.current ? elementToBlob(seasonRef.current, exportBackground()) : Promise.reject(new Error('Not ready'))),
+                    copy: () => copyImage(insightsRef.current ? elementToBlob(insightsRef.current, exportBackground()) : Promise.reject(new Error('Not ready'))),
                   }
                 : {
                     save: async () => downloadBlob(await canvasToBlob(renderFigure()), exportName()),
@@ -319,10 +316,10 @@ export function PhenometricsView() {
           nothing must not be indistinguishable from one still in flight, or the
           view spins forever.
         */}
-        {mode === 'season' ? (
+        {mode === 'insights' ? (
           site?.manifest.netcdf.length ? (
-            <div ref={seasonRef} className="h-full bg-[var(--bg-elevated)]">
-              <PhenoSeason manifest={site.manifest} layer={layer} available={sharedLayers} />
+            <div ref={insightsRef} className="h-full bg-[var(--bg-elevated)]">
+              <PhenoInsights manifest={site.manifest} layer={layer} available={sharedLayers} />
             </div>
           ) : (
             <EmptyState icon={<Layers size={22} />} title="No NetCDF imported for this site." />
@@ -403,9 +400,12 @@ export function PhenometricsView() {
             ))}
           </div>
         )}
+        {mode === 'figure' && renderedPanels > 0 && !rasters.error && (
+          <FigureControls view={view} onView={setView} fullscreenTarget={rootRef} className="bottom-[46px] right-[38px]" />
+        )}
       </div>
 
-      {mode !== 'season' && !infos.loading && !infos.error && displayedLayer && scales?.[0] && (
+      {mode !== 'insights' && !infos.loading && !infos.error && displayedLayer && scales?.[0] && (
         <LegendBar
           layer={displayedLayer}
           scale={scales[0]}

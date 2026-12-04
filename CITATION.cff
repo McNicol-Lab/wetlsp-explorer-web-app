@@ -5,8 +5,8 @@ message: >-
   "References and how to cite" in README.md.
 type: software
 title: WetLSP Explorer
-version: 1.6.2
-date-released: 2026-12-02
+version: 1.7.0
+date-released: 2026-12-03
 license: MIT
 repository-code: https://github.com/McNicol-Lab/wetlsp-explorer-web-app
 authors:

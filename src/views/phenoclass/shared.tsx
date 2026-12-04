@@ -267,8 +267,8 @@ export function classFigureCard(
     return 0.299 * r + 0.587 * g + 0.114 * b;
   };
   const dark = lum(opts.background) < 128;
-  const ink = dark ? '#e8ecf2' : '#14181f';
-  const muted = dark ? '#98a3b3' : '#5b6270';
+  const ink = dark ? '#edf3e8' : '#202d24';
+  const muted = dark ? '#a6b7a6' : '#627061';
   const font = 'Inter, system-ui, sans-serif';
   ctx.fillStyle = opts.background;
   ctx.fillRect(0, 0, out.width, out.height);

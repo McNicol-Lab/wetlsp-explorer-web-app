@@ -338,15 +338,15 @@ function YearTable({ checked, loading }: { checked: Inspection | null; loading: 
 }
 
 function DiagChart({ title, hint, x, y, k, dark }: { title: string; hint: string; x: number[]; y: number[]; k: number; dark: boolean }) {
-  const ink = dark ? '#98a3b3' : '#617069';
-  const grid = dark ? '#212a36' : '#e3e6ec';
+  const ink = dark ? '#a6b7a6' : '#627061';
+  const grid = dark ? '#26392c' : '#e2e7dc';
   const line = dark ? '#3987e5' : '#2a78d6';
   const i = x.indexOf(k);
   const data = useMemo(
     () => [
       { x, y, type: 'scatter', mode: 'lines+markers', line: { color: line, width: 2 }, marker: { size: 8, color: line }, hovertemplate: 'k = %{x}<br>%{y:.4~g}<extra></extra>', name: title },
       ...(i >= 0
-        ? [{ x: [k], y: [y[i]], type: 'scatter', mode: 'markers', marker: { size: 13, color: 'rgba(0,0,0,0)', line: { color: dark ? '#e8ecf2' : '#23332d', width: 2 } }, hoverinfo: 'skip', name: 'selected k' }]
+        ? [{ x: [k], y: [y[i]], type: 'scatter', mode: 'markers', marker: { size: 13, color: 'rgba(0,0,0,0)', line: { color: dark ? '#edf3e8' : '#202d24', width: 2 } }, hoverinfo: 'skip', name: 'selected k' }]
         : []),
     ],
     [x, y, k, i, line, title, dark],

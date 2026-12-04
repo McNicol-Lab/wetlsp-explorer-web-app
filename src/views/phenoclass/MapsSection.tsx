@@ -1,9 +1,10 @@
 /** Annual class maps and the multi-year consensus, at full resolution. */
 import { useMemo, useRef, useState } from 'react';
-import { FileDown, Maximize2 } from 'lucide-react';
+import { FileDown } from 'lucide-react';
 import { FigureMenu, type FigureMenuItem } from '@/components/FigureMenu';
+import { FigureControls } from '@/components/FigureControls';
 import { IDENTITY_VIEW, RasterFigure, type FigureView, type Probe, type RasterFigureHandle } from '@/components/RasterFigure';
-import { Button, Chip, EmptyState, Segmented } from '@/components/ui';
+import { Chip, EmptyState, Segmented } from '@/components/ui';
 import { canvasToBlob, copyImage } from '@/lib/figure';
 import { downloadBlob, exportBackground, timestampedName } from '@/lib/export';
 import { CODE } from '@/lib/phenoclass/constants';
@@ -52,6 +53,7 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
   const [view, setView] = useState<FigureView>(IDENTITY_VIEW);
   const [probe, setProbe] = useState<(Probe & { panel: number }) | null>(null);
   const refs = useRef<Array<RasterFigureHandle | null>>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
   const k = run.model.kmeans.k;
   const effectiveMode: Mode = mode === 'consensus' && !run.consensus ? 'annual' : mode;
   const shownYears = years.filter((y) => run.years.includes(y));
@@ -131,7 +133,7 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
   const probeText = describeProbe(probe, panels, arrays.data, run, crop);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={rootRef} className="figure-root flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented
@@ -179,9 +181,6 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
           {!run.consensus && run.consensusUnavailable && mode === 'consensus' && <Chip tone="warning">{run.consensusUnavailable}</Chip>}
         </div>
         <div className="flex items-center gap-1.5">
-          <Button size="sm" icon={<Maximize2 size={13} />} onClick={() => setView(IDENTITY_VIEW)}>
-            Reset zoom
-          </Button>
           <FigureMenu
             disabled={panels.length === 0}
             items={tifItems}
@@ -198,8 +197,9 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
       {panels.length === 0 ? (
         <EmptyState title="Pick a year" body="Choose at least one year to show." />
       ) : (
+        <div className="relative min-h-0 flex-1">
         <div
-          className="grid min-h-0 flex-1 gap-2 p-2"
+          className="grid h-full gap-2 p-2"
           style={{
             gridTemplateColumns: `repeat(${panels.length <= 1 ? 1 : 2}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${panels.length <= 2 ? 1 : 2}, minmax(0, 1fr))`,
@@ -221,6 +221,9 @@ export function MapsSection({ run, stale }: { run: RunManifest; stale: string | 
               />
             </div>
           ))}
+        </div>
+        {/* One control for every panel: their zoom and pan are shared. Sits inside the last panel's plot area, clear of the axis labels. */}
+        <FigureControls view={view} onView={setView} fullscreenTarget={rootRef} className="bottom-[46px] right-[38px]" />
         </div>
       )}
 

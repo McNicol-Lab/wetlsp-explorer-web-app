@@ -1050,7 +1050,7 @@ function SwipeDivider({ value, onChange, left, right }: { value: number; onChang
       <div className="pointer-events-none absolute inset-y-0 z-[15] w-px bg-[var(--accent-strong)] shadow-[0_0_0_1px_rgb(255_255_255/0.6)]" style={{ left: `${value * 100}%` }} />
       <div className="pointer-events-none absolute top-[60px] z-[15] flex -translate-x-1/2 items-center gap-10" style={{ left: `${value * 100}%` }}>
         <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[11px] font-semibold tabular-nums shadow-[var(--shadow-pop)]">{left}</span>
-        <span className="rounded-full bg-[var(--accent-strong)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white shadow-[var(--shadow-pop)]">{right}</span>
+        <span className="rounded-full bg-[var(--accent-fill)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--accent-fill-text)] shadow-[var(--shadow-pop)]">{right}</span>
       </div>
       <div
         role="slider"

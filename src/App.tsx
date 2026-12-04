@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { useAppStore, watchOnline, watchSystemTheme } from '@/store/useAppStore';
 import { LeftRail } from '@/components/LeftRail';
 import { TopBar, VIEWS } from '@/components/TopBar';
+import { PageHeader } from '@/components/PageHeader';
 import { Hero } from '@/components/Hero';
 import { Toasts } from '@/components/Toasts';
 import { CommandPalette } from '@/components/CommandPalette';
@@ -103,38 +104,41 @@ export default function App() {
       {showHero ? (
         <Hero />
       ) : (
-        <>
-          <LeftRail onOpenSettings={() => setSettingsOpen(true)} />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <TopBar />
-            {ingest.active && (
-              <div className="border-b border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-2">
-                <ImportProgress inline />
-              </div>
-            )}
-            <main className="relative flex min-h-0 flex-1">
-              <div className="min-w-0 flex-1 p-3 panel-transition">
-                <Canvas />
-              </div>
-              <aside
-                aria-label="Details"
-                className={clsx(
-                  'workspace-inspector shrink-0 overflow-y-auto overflow-x-hidden border-l border-[var(--border)] bg-[var(--bg-elevated)]',
-                  'transition-[width,opacity] duration-150 ease-[var(--ease-calm)]',
-                  // Narrow windows: the inspector overlays the canvas instead of squeezing the chart.
-                  'max-[1199px]:absolute max-[1199px]:inset-y-0 max-[1199px]:right-0 max-[1199px]:z-30 max-[1199px]:shadow-[var(--shadow-sheet)]',
-                  inspectorCollapsed ? 'w-0 border-l-0 opacity-0' : 'w-[312px] opacity-100',
-                )}
-                aria-hidden={inspectorCollapsed}
-                {...(inspectorCollapsed ? { inert: '' } : {})}
-              >
-                <div className="w-[311px] px-1 pb-4">
-                  <Inspector />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar />
+          <div className="flex min-h-0 flex-1">
+            <LeftRail onOpenSettings={() => setSettingsOpen(true)} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              {ingest.active && (
+                <div className="border-b border-[var(--border)] bg-[var(--bg-elevated)] px-6 py-2">
+                  <ImportProgress inline />
                 </div>
-              </aside>
-            </main>
+              )}
+              <PageHeader />
+              <main className="relative flex min-h-0 flex-1 px-6 pb-6 max-[700px]:px-4 max-[700px]:pb-4">
+                <div className="min-w-0 flex-1 panel-transition">
+                  <Canvas />
+                </div>
+                <aside
+                  aria-label="Details"
+                  className={clsx(
+                    'workspace-inspector shrink-0 overflow-y-auto overflow-x-hidden',
+                    'transition-[width,opacity,margin] duration-150 ease-[var(--ease-calm)]',
+                    // Narrow windows: the inspector overlays the canvas instead of squeezing the chart.
+                    'max-[1199px]:absolute max-[1199px]:inset-y-0 max-[1199px]:right-0 max-[1199px]:z-30 max-[1199px]:ml-0 max-[1199px]:border-l max-[1199px]:border-[var(--border)] max-[1199px]:bg-[var(--bg)] max-[1199px]:px-3 max-[1199px]:pt-3 max-[1199px]:shadow-[var(--shadow-sheet)]',
+                    inspectorCollapsed ? 'ml-0 w-0 opacity-0 max-[1199px]:border-l-0' : 'ml-4 w-[320px] opacity-100',
+                  )}
+                  aria-hidden={inspectorCollapsed}
+                  {...(inspectorCollapsed ? { inert: '' } : {})}
+                >
+                  <div className="w-[320px] max-[1199px]:w-[296px] pb-4">
+                    <Inspector />
+                  </div>
+                </aside>
+              </main>
+            </div>
           </div>
-        </>
+        </div>
       )}
 
       {!booted && (

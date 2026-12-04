@@ -108,7 +108,7 @@ export function CompareYears({
             title={empty ? `${metric} has no valid cells in ${y}` : on ? 'Stop comparing' : `Swipe ${yearA} against ${y}`}
             className={clsx(
               'h-6 rounded-md px-1.5 text-[11.5px] font-medium tabular-nums transition-colors',
-              on ? 'bg-[var(--accent-strong)] text-white' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]',
+              on ? 'bg-[var(--accent-fill)] text-[var(--accent-fill-text)]' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]',
               empty && 'cursor-not-allowed line-through opacity-45 hover:bg-transparent',
             )}
           >

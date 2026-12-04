@@ -28,62 +28,69 @@
 
 /*
  * Semantic surface tokens. Everything in the chrome reads from these so the
- * data is the only thing allowed to be colourful.
+ * data is the only thing allowed to be colourful. Palette: warm paper and deep
+ * forest surfaces, a forest-green ink and one lime highlight for primary actions.
  */
 :root {
-  --bg: #f8faf8;
-  --bg-elevated: #ffffff;
-  --bg-sunken: #f1f5f1;
-  --bg-hover: #edf2ed;
-  --bg-active: #e7f6e5;
-  --bg-sidebar: #f1f5f1;
-  --border: #e3e9e3;
-  --border-strong: #cad3ca;
-  --text: #1e2824;
-  --text-muted: #5f6a66;
-  --text-faint: #6c7672;
-  --shadow-sheet: -8px 0 24px -12px rgb(25 45 34 / 0.18);
-  --accent: #147d64;
-  --accent-strong: #083d32;
+  --bg: #f4f3ed;
+  --bg-elevated: #fcfcf8;
+  --bg-sunken: #eef0e8;
+  --bg-hover: #e8ece2;
+  --bg-active: #e1e7d7;
+  --bg-sidebar: #f4f3ed;
+  --border: #dde2d6;
+  --border-strong: #c5cdbd;
+  --text: #202d24;
+  --text-muted: #627061;
+  --text-faint: #6c7a6b;
+  --shadow-sheet: -12px 0 32px -16px rgb(32 45 36 / 0.22);
+  /* Ink for links, icons and active states. */
+  --accent: #355b32;
+  --accent-strong: #24401f;
   --accent-contrast: #ffffff;
-  --lime: #a5e87b;
-  --pale: #e7f6e5;
-  --grid: #edf1ed;
-  --season-off: #e3e9e3;
-  --season-rise: #a5e87b;
-  --season-fall: #6fbf8e;
-  --shadow-card: 0 1px 2px rgb(25 45 34 / 0.025);
-  --shadow-pop: 0 6px 20px -8px rgb(8 61 50 / 0.22), 0 1px 2px rgb(8 61 50 / 0.06);
-  --series-spline: #147d64;
+  /* The lime highlight: primary buttons and selected pills. */
+  --accent-fill: #d5f279;
+  --accent-fill-text: #1d2a1f;
+  --lime: #d5f279;
+  --pale: #e9f2cf;
+  --grid: #e6eadf;
+  --season-off: #dde2d6;
+  --season-rise: #b9d96a;
+  --season-fall: #7fa56b;
+  --shadow-card: 0 1px 2px rgb(32 45 36 / 0.03);
+  --shadow-pop: 0 10px 28px -10px rgb(32 45 36 / 0.24), 0 1px 2px rgb(32 45 36 / 0.06);
+  --series-spline: #537a3e;
   --series-raw: #ea580c;
   color-scheme: light;
 }
 
 .dark {
-  --bg: #0b0f14;
-  --bg-elevated: #121821;
-  --bg-sunken: #0e131a;
-  --bg-hover: #1a222d;
-  --bg-active: #1f2935;
-  --bg-sidebar: #10171b;
-  --shadow-sheet: -8px 0 24px -12px rgb(0 0 0 / 0.6);
-  --border: #212a36;
-  --border-strong: #313d4d;
-  --text: #e8ecf2;
-  --text-muted: #98a3b3;
-  --text-faint: #6b7789;
-  --accent: #4fd1a5;
-  --accent-strong: #a5e87b;
-  --accent-contrast: #062a22;
-  --lime: #a5e87b;
-  --pale: #12302a;
-  --grid: #1c2530;
-  --season-off: #253140;
-  --season-rise: #7cc35a;
-  --season-fall: #2f8f72;
-  --shadow-pop: 0 8px 24px -8px rgb(0 0 0 / 0.7);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 12px 32px -16px rgb(0 0 0 / 0.7);
-  --series-spline: #4fd1a5;
+  --bg: #0b1511;
+  --bg-elevated: #14231b;
+  --bg-sunken: #101c16;
+  --bg-hover: #1c3024;
+  --bg-active: #22392a;
+  --bg-sidebar: #0b1511;
+  --shadow-sheet: -12px 0 32px -16px rgb(0 0 0 / 0.7);
+  --border: #243729;
+  --border-strong: #304336;
+  --text: #edf3e8;
+  --text-muted: #a6b7a6;
+  --text-faint: #8a9c8a;
+  --accent: #d5f279;
+  --accent-strong: #c2e05a;
+  --accent-contrast: #0b1511;
+  --accent-fill: #d5f279;
+  --accent-fill-text: #14231b;
+  --lime: #d5f279;
+  --pale: #24391f;
+  --grid: #1a2b21;
+  --season-off: #26392c;
+  --season-rise: #b5d65c;
+  --season-fall: #4d7a52;
+  --shadow-pop: 0 10px 28px -10px rgb(0 0 0 / 0.75);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
+  --series-spline: #d5f279;
   --series-raw: #fb923c;
   color-scheme: dark;
 }
@@ -136,8 +143,17 @@
   .card {
     background: var(--bg-elevated);
     border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: none;
+    border-radius: 16px;
+    box-shadow: var(--shadow-card);
+  }
+  /* Small uppercase label above a section, a breadcrumb or a stat. */
+  .eyebrow {
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text-muted);
   }
   /* Numbers line up in tables, stats and axes. */
   .tabular,
@@ -149,10 +165,10 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 2px 8px;
-    border-radius: 5px;
-    border: 1px solid var(--border);
-    background: var(--bg-sunken);
+    padding: 2px 9px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: var(--bg-hover);
     font-size: 11.5px;
     line-height: 18px;
     color: var(--text-muted);
@@ -195,37 +211,20 @@
       opacity 200ms var(--ease-calm),
       transform 200ms var(--ease-calm);
   }
-  .workspace-inspector .card {
-    background: transparent;
-    border: 0;
-    border-bottom: 1px solid var(--border);
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .workspace-inspector .card:last-child {
-    border-bottom: 0;
-  }
-  .workspace-inspector .card > header {
-    padding-top: 20px;
-    padding-bottom: 12px;
-  }
   .workspace-inspector .card > header h3 {
-    font-size: 14px;
-    letter-spacing: -0.015em;
-  }
-  .workspace-inspector .card > header + div {
-    padding-bottom: 20px;
-  }
-  .workspace-inspector > div > div {
-    gap: 0;
-  }
-  .workspace-inspector > div > div > .card {
-    margin-block: 0;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
   }
   .workspace-inspector .stat-tile {
     background: var(--bg-sunken);
     border: 0;
-    border-radius: 5px;
+    border-radius: 10px;
+  }
+  /* A figure shown full screen keeps its card surface instead of going black. */
+  .figure-root:fullscreen {
+    background: var(--bg-elevated);
+    border-radius: 0;
   }
   .skeleton {
     background: linear-gradient(
@@ -304,6 +303,8 @@
 .maplibregl-ctrl-group {
   background: var(--bg-elevated) !important;
   border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
   box-shadow: var(--shadow-card) !important;
 }
 .maplibregl-ctrl-group button + button {

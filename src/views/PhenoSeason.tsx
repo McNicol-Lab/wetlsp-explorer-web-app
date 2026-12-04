@@ -1,20 +1,17 @@
 /**
- * Phenometrics "Season": a bento of the site's NetCDF timing layers across
- * every imported year. Each layer is read at full resolution and reduced to
- * quantiles over its valid (non-fill) cells, so nothing here is pooled or
- * smoothed. Years or layers without valid cells are shown as absent.
+ * Season widgets shared by Phenometrics "Insights": the seasonal profile, the
+ * season ring and per-year distributions. Each takes quantiles over valid
+ * (non-fill) cells, so nothing here is pooled or smoothed. Years or layers
+ * without valid cells are shown as absent.
  */
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import clsx from 'clsx';
-import { readRaster, MAX_CELL_BUDGET } from '@/engine/netcdf';
-import { useAsyncData, ErrorPanel } from './shared';
 import { layerInfo } from '@/lib/layers';
 import { formatCount } from '@/lib/format';
-import type { SiteManifest } from '@/lib/types';
 
 /** The cycle-1 timing layers, in seasonal order. */
-const TIMING = ['OGI', '50PCGI', 'Peak', '50PCGD', 'OGMn'] as const;
-type Timing = (typeof TIMING)[number];
+export const TIMING = ['OGI', '50PCGI', 'Peak', '50PCGD', 'OGMn'] as const;
+export type Timing = (typeof TIMING)[number];
 const NAMES: Record<Timing, string> = {
   OGI: 'Onset of greenness increase',
   '50PCGI': '50% greenness increase',
@@ -23,7 +20,7 @@ const NAMES: Record<Timing, string> = {
   OGMn: 'Onset of greenness minimum',
 };
 
-interface Stats {
+export interface Stats {
   n: number;
   total: number;
   q10: number;
@@ -35,51 +32,10 @@ interface Stats {
   values: Float32Array;
 }
 
-interface YearSummary {
+export interface YearSummary {
   year: number;
   timing: Partial<Record<Timing, Stats>>;
   layer: Stats | null;
-}
-
-function quantiles(values: Float32Array): Stats | null {
-  const finite = values.filter((v) => Number.isFinite(v));
-  if (finite.length === 0) return null;
-  finite.sort();
-  const q = (p: number) => finite[Math.min(finite.length - 1, Math.max(0, Math.round(p * (finite.length - 1))))];
-  return { n: finite.length, total: values.length, q10: q(0.1), q25: q(0.25), q50: q(0.5), q75: q(0.75), q90: q(0.9), values: finite };
-}
-
-function useSeasonSummary(manifest: SiteManifest | null, layer: string | null, available: string[]) {
-  const years = useMemo(() => [...new Set(manifest?.netcdf.map((n) => n.year) ?? [])].sort((a, b) => a - b), [manifest]);
-  const timing = TIMING.filter((t) => available.includes(t));
-  return useAsyncData<YearSummary[]>(
-    async ({ signal, onProgress }) => {
-      if (!manifest) return [];
-      const out: YearSummary[] = [];
-      for (const year of years) {
-        const row: YearSummary = { year, timing: {}, layer: null };
-        for (const t of timing) {
-          onProgress({ phase: 'netcdf', fraction: null, detail: `Reading ${t} · ${year}` });
-          const slice = await readRaster(manifest, year, t, MAX_CELL_BUDGET, { signal, onProgress });
-          const st = quantiles(slice.values);
-          if (st) row.timing[t] = st;
-        }
-        if (layer) {
-          const known = row.timing[layer as Timing];
-          if (known) row.layer = known;
-          else {
-            onProgress({ phase: 'netcdf', fraction: null, detail: `Reading ${layer} · ${year}` });
-            const slice = await readRaster(manifest, year, layer, MAX_CELL_BUDGET, { signal, onProgress });
-            row.layer = quantiles(slice.values);
-          }
-        }
-        out.push(row);
-      }
-      return out;
-    },
-    [manifest?.siteId, years.join(','), layer, timing.join(',')],
-    { enabled: Boolean(manifest && years.length) },
-  );
 }
 
 /* ---------------------------------------------------------------- dates */
@@ -87,59 +43,12 @@ function useSeasonSummary(manifest: SiteManifest | null, layer: string | null, a
 const MONTH_START = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335, 366];
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** Day of year (may fall outside 1–365 for the previous / next year) as a date label. */
-function doyLabel(doy: number, year: number): string {
+export function doyLabel(doy: number, year: number): string {
   const d = new Date(Date.UTC(year, 0, Math.round(doy)));
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getUTCFullYear() !== year ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 }
 
-/* ---------------------------------------------------------------- bento */
-
-export function PhenoSeason({ manifest, layer, available }: { manifest: SiteManifest; layer: string | null; available: string[] }) {
-  const summary = useSeasonSummary(manifest, layer, available);
-  const [focusYear, setFocusYear] = useState<number | null>(null);
-  const [hover, setHover] = useState<string | null>(null);
-
-  if (summary.error && !summary.data) return <ErrorPanel message={summary.error} onRetry={summary.reload} />;
-  if (!summary.data) return <SeasonSkeleton detail={summary.progress?.detail} />;
-
-  const rows = summary.data;
-  const withSeason = rows.filter((r) => r.timing.OGI || r.timing.Peak || r.timing.OGMn);
-  const active = rows.find((r) => r.year === focusYear) ?? [...withSeason].reverse()[0] ?? rows[rows.length - 1];
-
-  // One calendar axis for every year: the central 80% of all timing values.
-  let lo = 1;
-  let hi = 366;
-  for (const r of rows) for (const t of TIMING) {
-    const s = r.timing[t];
-    if (!s) continue;
-    lo = Math.min(lo, s.q10);
-    hi = Math.max(hi, s.q90);
-  }
-  lo = Math.floor(lo / 15) * 15;
-  hi = Math.ceil(hi / 15) * 15;
-
-  return (
-    <div className="panel-reveal grid h-full min-h-0 grid-cols-[minmax(0,1fr)_300px] grid-rows-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3 overflow-auto p-3 max-[1100px]:grid-cols-1 max-[1100px]:grid-rows-none">
-      <Tile title="Seasonal profile" hint="Median of valid cells per year · whiskers are the 25–75% range" className="min-h-[240px]">
-        <SeasonProfile rows={rows} lo={lo} hi={hi} active={active?.year ?? null} onPick={setFocusYear} hover={hover} onHover={setHover} />
-      </Tile>
-
-      <Tile title={active ? `Season ring · ${active.year}` : 'Season ring'} hint="Medians · Jan at top" className="min-h-[240px]">
-        {active ? <SeasonArc row={active} /> : <Empty text="No timing layers with valid cells." />}
-      </Tile>
-
-      <Tile
-        title={layer ? `${layer} across years` : 'Layer across years'}
-        hint={layer ? `${layerInfo(layer).description} · ${layerInfo(layer).units ?? ''}` : undefined}
-        className="col-span-2 min-h-[200px] max-[1100px]:col-span-1"
-      >
-        {layer ? <Ridges rows={rows} layer={layer} /> : <Empty text="Pick a layer in the details panel." />}
-      </Tile>
-    </div>
-  );
-}
-
-function Tile({ title, hint, className, children }: { title: string; hint?: string; className?: string; children: React.ReactNode }) {
+export function Tile({ title, hint, className, children }: { title: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (
     <section className={clsx('flex min-h-0 flex-col rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)]', className)}>
       <header className="flex items-baseline justify-between gap-3 px-4 pb-1 pt-3">
@@ -151,11 +60,11 @@ function Tile({ title, hint, className, children }: { title: string; hint?: stri
   );
 }
 
-function Empty({ text }: { text: string }) {
+export function Empty({ text }: { text: string }) {
   return <div className="grid h-full place-items-center p-6 text-center text-[12px] text-[var(--text-muted)]">{text}</div>;
 }
 
-function SeasonSkeleton({ detail }: { detail?: string }) {
+export function SeasonSkeleton({ detail }: { detail?: string }) {
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)_300px] grid-rows-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3 p-3" aria-busy="true">
       {[0, 1, 2].map((i) => (
@@ -173,8 +82,8 @@ function SeasonSkeleton({ detail }: { detail?: string }) {
 
 /* --------------------------------------------------------- season profile */
 
-function SeasonProfile({
-  rows, lo, hi, active, onPick, hover, onHover,
+export function SeasonProfile({
+  rows, lo, hi, active, onPick, hover, onHover, highlight,
 }: {
   rows: YearSummary[];
   lo: number;
@@ -183,16 +92,22 @@ function SeasonProfile({
   onPick: (y: number) => void;
   hover: string | null;
   onHover: (k: string | null) => void;
+  /** The metric the user picked, drawn larger with a ring. */
+  highlight?: string | null;
 }) {
   const x = (d: number) => `${((d - lo) / (hi - lo)) * 100}%`;
-  const ticks = MONTH_START.filter((d) => d >= lo && d <= hi);
+  // Label each line by its own month, and every other month when the axis is long.
+  const ticks = MONTH_START.map((d, m) => ({ d, m })).filter((t) => t.d >= lo && t.d <= hi);
+  const every = hi - lo > 240 ? 2 : 1;
   return (
     <div className="flex h-full flex-col pb-3 pl-14 pr-4">
       <div className="relative min-h-0 flex-1">
         {/* month grid */}
-        {ticks.map((d, i) => (
+        {ticks.map(({ d, m }) => (
           <div key={d} className="absolute inset-y-0 border-l border-[var(--grid)]" style={{ left: x(d) }}>
-            <span className="absolute -bottom-0.5 left-1 translate-y-full text-[10px] text-[var(--text-faint)]">{MONTH[i % 12]}</span>
+            {m % every === 0 && (
+              <span className="absolute -bottom-0.5 left-1 translate-y-full text-[10px] text-[var(--text-faint)]">{MONTH[m % 12]}</span>
+            )}
           </div>
         ))}
         {(lo < 1 || hi > 366) && (
@@ -252,6 +167,7 @@ function SeasonProfile({
                             'absolute z-10 -translate-x-1/2 rounded-full border-2 bg-[var(--bg-elevated)] transition-transform duration-150',
                             isPeak ? 'h-[14px] w-[14px] border-[var(--accent-strong)]' : 'h-[10px] w-[10px] border-[var(--accent)]',
                             hover === key(k) && 'scale-125',
+                            highlight === k && 'ring-[3px] ring-[color-mix(in_oklab,var(--accent)_35%,transparent)]',
                           )}
                           style={{ left: x(s.q50) }}
                         >
@@ -287,7 +203,7 @@ function SeasonProfile({
 
 /* ------------------------------------------------------------ season arc */
 
-function SeasonArc({ row }: { row: YearSummary }) {
+export function SeasonArc({ row }: { row: YearSummary }) {
   const [hover, setHover] = useState<Timing | null>(null);
   const S = 220;
   const c = S / 2;
@@ -363,7 +279,7 @@ function SeasonArc({ row }: { row: YearSummary }) {
 
 /* --------------------------------------------------------------- ridges */
 
-function Ridges({ rows, layer }: { rows: YearSummary[]; layer: string }) {
+export function Ridges({ rows, layer }: { rows: YearSummary[]; layer: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const present = rows.filter((r) => r.layer);
   if (present.length === 0) return <Empty text={`No valid ${layer} cells in any year.`} />;

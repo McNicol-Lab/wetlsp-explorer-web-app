@@ -172,9 +172,9 @@ export const MODEBAR_BAND = 44;
 
 /** Layout defaults shared by every chart, in the current theme's tokens. */
 export function plotTheme(dark: boolean): PlotLayout {
-  const text = dark ? '#e8ecf2' : '#14181f';
-  const muted = dark ? '#98a3b3' : '#666d7a';
-  const grid = dark ? '#212a36' : '#e3e6ec';
+  const text = dark ? '#edf3e8' : '#202d24';
+  const muted = dark ? '#a6b7a6' : '#627061';
+  const grid = dark ? '#26392c' : '#e2e7dc';
   return {
     paper_bgcolor: 'rgba(0,0,0,0)',
     plot_bgcolor: 'rgba(0,0,0,0)',
@@ -183,7 +183,7 @@ export function plotTheme(dark: boolean): PlotLayout {
     // right, so the toolbar never sits over the data.
     margin: { l: 56, r: 18, t: MODEBAR_BAND, b: 44 },
     hoverlabel: {
-      bgcolor: dark ? '#121821' : '#ffffff',
+      bgcolor: dark ? '#14231b' : '#fcfcf8',
       bordercolor: grid,
       font: { color: text, size: 12 },
     },

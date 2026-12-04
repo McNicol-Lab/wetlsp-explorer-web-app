@@ -1,3 +1,17 @@
+**New in v1.7.0**
+
+- A refreshed look across the app: a workspace header on every view, a simpler sidebar with your sites, and a lighter palette with lime highlights. Dark mode follows the same design.
+- Phenometrics opens on **Figure**, followed by Map, 3D relief and **Insights**.
+- **Insights** (formerly Season) shows widgets chosen for the layer you pick:
+  - Dates (OGI to OGMn): median date, shift from the previous year, spread across cells, season length, year-by-year anomalies and how long each phase lasts.
+  - Greenness (EVImax, EVIamp, EVIarea): change between years, spatial variability, the relation to season length cell by cell, and values by quality class.
+  - QA: the quality mix per year and clear-day counts per class. NumCycles: the share of cells with 0, 1 or 2+ cycles and when each cycle peaks. numObs: clear days per cell and how quality falls with fewer of them.
+  - Date and greenness layers can be limited to QA 1 or QA 1–2 cells. When most of a year's cells are QA 4 (no cycle detected), a note says so.
+- Phenology Classes maps and Phenometrics figures have zoom in, zoom out, fit and full-screen controls. Scroll or pinch zooms toward the pointer, and the keyboard works too: + and − zoom, 0 fits, arrow keys pan.
+- Fixed: month labels on the season profile were shifted when the axis did not start in January.
+
+---
+
 **New in v1.6.2**
 
 - Map axes now mark round coordinate values (for example every 50 m or 500 m) at their true positions, with tick marks. Before, labels sat at the panel edges and showed values such as 483,025, so the same place could read differently between views.

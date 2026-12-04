@@ -63,7 +63,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
         x: xs,
         y: perPeriod.map((p) => p.rows[c - 1].pctFootprint ?? 0),
         customdata: perPeriod.map((p) => p.rows[c - 1].count),
-        marker: { color: classColor(c, dark), line: { color: dark ? '#121821' : '#ffffff', width: 1 } },
+        marker: { color: classColor(c, dark), line: { color: dark ? '#14231b' : '#fcfcf8', width: 1 } },
         hovertemplate: `Class ${c} · %{x}<br>%{y:.1f}% of footprint<br>%{customdata:,} pixels<extra></extra>`,
       });
     }
@@ -79,7 +79,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
           return e && p.footprint ? (100 * e[1]) / p.footprint : 0;
         }),
         customdata: perPeriod.map((p) => p.extras.find((x) => x[0] === name)?.[1] ?? 0),
-        marker: { color, line: { color: dark ? '#121821' : '#ffffff', width: 1 } },
+        marker: { color, line: { color: dark ? '#14231b' : '#fcfcf8', width: 1 } },
         hovertemplate: `${name} · %{x}<br>%{y:.1f}% of footprint<br>%{customdata:,} pixels<extra></extra>`,
       });
     }
@@ -87,8 +87,8 @@ export function CoverSection({ run }: { run: RunManifest }) {
   }, [run, k, hidden, dark]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const layout = useMemo(() => {
-    const ink = dark ? '#98a3b3' : '#617069';
-    const grid = dark ? '#212a36' : '#e3e6ec';
+    const ink = dark ? '#a6b7a6' : '#627061';
+    const grid = dark ? '#26392c' : '#e2e7dc';
     return {
       barmode: 'stack',
       bargap: 0.35,
@@ -99,7 +99,7 @@ export function CoverSection({ run }: { run: RunManifest }) {
       legend: { orientation: 'h', y: -0.12, yanchor: 'top', x: 0, traceorder: 'normal' },
       xaxis: { type: 'category', gridcolor: grid },
       yaxis: { title: { text: '% of footprint' }, range: [0, 100.5], gridcolor: grid, ticksuffix: '%', zeroline: false },
-      hoverlabel: { bgcolor: dark ? '#121821' : '#ffffff', bordercolor: grid, font: { color: dark ? '#e8ecf2' : '#23332d' } },
+      hoverlabel: { bgcolor: dark ? '#14231b' : '#fcfcf8', bordercolor: grid, font: { color: dark ? '#edf3e8' : '#202d24' } },
     };
   }, [dark]);
 

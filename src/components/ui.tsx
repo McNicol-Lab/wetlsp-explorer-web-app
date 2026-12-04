@@ -21,9 +21,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'h-7 px-2.5 text-[12.5px] gap-1.5 rounded-md',
-  md: 'h-9 px-3.5 text-[13.5px] gap-2 rounded-md',
-  lg: 'h-11 px-5 text-[14px] gap-2.5 rounded-md',
+  sm: 'h-7 px-2.5 text-[12.5px] gap-1.5 rounded-[8px]',
+  md: 'h-9 px-4 text-[13px] gap-2 rounded-[9px]',
+  lg: 'h-11 px-5 text-[14px] gap-2.5 rounded-[10px]',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -40,14 +40,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         'disabled:opacity-45 disabled:pointer-events-none',
         sizeClasses[size],
         variant === 'primary' &&
-          'bg-[var(--accent)] text-[var(--accent-contrast)] hover:brightness-110',
+          'bg-[var(--accent-fill)] text-[var(--accent-fill-text)] hover:brightness-[0.96]',
         variant === 'secondary' &&
-          'border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text)] hover:bg-[var(--bg-hover)]',
+          'bg-[var(--bg-hover)] text-[var(--text)] hover:bg-[var(--bg-active)]',
         variant === 'ghost' &&
           'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]',
         variant === 'danger' &&
           'border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/10',
-        active && variant !== 'primary' && 'bg-[var(--bg-hover)] text-[var(--text)]',
+        active && variant !== 'primary' && 'bg-[var(--pale)] text-[var(--accent)]',
         className,
       )}
       {...rest}
@@ -78,9 +78,9 @@ export function Card({
   return (
     <section className={clsx('card flex flex-col overflow-hidden', className)}>
       {(title || actions) && (
-        <header className="flex items-start justify-between gap-3 px-4 pt-3.5 pb-2.5">
+        <header className="flex items-start justify-between gap-3 px-5 pt-4 pb-3">
           <div className="min-w-0">
-            {title && <h3 className="text-[13.5px] font-semibold truncate">{title}</h3>}
+            {title && <h3 className="truncate text-[15px] font-medium tracking-[-0.02em]">{title}</h3>}
             {subtitle && (
               <p className="text-[12px] text-[var(--text-muted)] mt-0.5">{subtitle}</p>
             )}
@@ -88,7 +88,7 @@ export function Card({
           {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
         </header>
       )}
-      <div className={clsx('px-4 pb-4', !title && 'pt-4', bodyClassName)}>{children}</div>
+      <div className={clsx('px-5 pb-5', !title && 'pt-5', bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -137,9 +137,9 @@ export function StatTile({
   hint?: string;
 }) {
   return (
-    <div className="stat-tile rounded-md border border-[var(--border)] bg-[var(--bg-sunken)] px-3 py-3">
-      <div className="text-[11px] uppercase tracking-wide text-[var(--text-faint)]">{label}</div>
-      <div className="mt-1 text-[17px] font-semibold tabular-nums leading-none">{value}</div>
+    <div className="stat-tile rounded-[10px] bg-[var(--bg-sunken)] px-3 py-3">
+      <div className="eyebrow">{label}</div>
+      <div className="mt-1.5 text-[18px] font-medium tabular-nums leading-none tracking-[-0.02em]">{value}</div>
       {hint && <div className="mt-1 text-[11.5px] text-[var(--text-muted)]">{hint}</div>}
     </div>
   );
@@ -178,7 +178,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
       <select
         ref={ref}
         className={clsx(
-          'w-full h-9 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5',
+          'w-full h-9 rounded-[9px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5',
           'text-[13.5px] text-[var(--text)] transition-colors hover:bg-[var(--bg-hover)]',
           className,
         )}
@@ -194,7 +194,7 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
       <input
         ref={ref}
         className={clsx(
-          'w-full h-9 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5',
+          'w-full h-9 rounded-[9px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5',
           'text-[13.5px] text-[var(--text)] placeholder:text-[var(--text-faint)]',
           className,
         )}
@@ -270,8 +270,8 @@ export function Toggle({
       >
         <span
           className={clsx(
-            'absolute top-[2px] h-4 w-4 rounded-full bg-white shadow transition-transform duration-150 ease-[var(--ease-calm)]',
-            checked ? 'translate-x-[16px]' : 'translate-x-[2px]',
+            'absolute top-[2px] h-4 w-4 rounded-full shadow transition-transform duration-150 ease-[var(--ease-calm)]',
+            checked ? 'translate-x-[16px] bg-[var(--accent-contrast)]' : 'translate-x-[2px] bg-white',
           )}
         />
       </span>
@@ -293,7 +293,7 @@ export function Segmented<T extends string>({
   return (
     <div
       className={clsx(
-        'inline-flex items-center gap-0.5 rounded-md border border-[var(--border)] bg-[var(--bg-sunken)] p-0.5',
+        'inline-flex items-center gap-0.5 rounded-[9px] bg-[var(--bg-hover)] p-[3px]',
       )}
     >
       {options.map((o) => (
@@ -303,10 +303,10 @@ export function Segmented<T extends string>({
           title={o.title}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'whitespace-nowrap rounded-[6px] font-medium transition-colors duration-150 ease-[var(--ease-calm)]',
+            'whitespace-nowrap rounded-[7px] font-medium transition-colors duration-150 ease-[var(--ease-calm)]',
             size === 'sm' ? 'h-6 px-2 text-[12px]' : 'h-7 px-3 text-[12.5px]',
             value === o.value
-              ? 'bg-[var(--bg-elevated)] text-[var(--text)] shadow-sm'
+              ? 'bg-[var(--accent-fill)] text-[var(--accent-fill-text)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text)]',
           )}
         >
