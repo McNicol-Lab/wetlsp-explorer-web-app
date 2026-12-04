@@ -13,7 +13,7 @@ function raster(
   tiles: string[],
   attribution: string,
   maxzoom = 19,
-  background = '#10161d',
+  background = '#0f1a14',
 ): StyleSpecification {
   return {
     version: 8,
@@ -36,7 +36,7 @@ function blank(dark: boolean): StyleSpecification {
       {
         id: 'bg',
         type: 'background',
-        paint: { 'background-color': dark ? '#0e131a' : '#eef0f4' },
+        paint: { 'background-color': dark ? '#0f1a14' : '#eceee6' },
       },
     ],
   };
@@ -51,7 +51,7 @@ export function basemapStyle(id: BasemapId, dark: boolean): StyleSpecification |
         ],
         ESRI_ATTRIBUTION,
         19,
-        '#0b1016',
+        '#0b1511',
       );
     case 'dark':
       return 'https://tiles.openfreemap.org/styles/dark';

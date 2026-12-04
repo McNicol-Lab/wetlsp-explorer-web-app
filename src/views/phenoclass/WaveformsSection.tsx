@@ -61,15 +61,15 @@ export function WaveformsSection({ run }: { run: RunManifest }) {
   }, [drawable, dark, layoutMode, summaries]);
 
   const layout = useMemo(() => {
-    const ink = dark ? '#98a3b3' : '#617069';
-    const grid = dark ? '#212a36' : '#e3e6ec';
+    const ink = dark ? '#a6b7a6' : '#627061';
+    const grid = dark ? '#26392c' : '#e2e7dc';
     const base = {
       margin: { l: 56, r: 16, t: layoutMode === 'grid' ? 36 : 28, b: 44 },
       paper_bgcolor: 'rgba(0,0,0,0)',
       plot_bgcolor: 'rgba(0,0,0,0)',
       font: { family: 'Inter, system-ui, sans-serif', size: 11.5, color: ink },
       hovermode: layoutMode === 'overlay' ? 'x unified' : 'closest',
-      hoverlabel: { bgcolor: dark ? '#121821' : '#ffffff', bordercolor: grid, font: { color: dark ? '#e8ecf2' : '#23332d' } },
+      hoverlabel: { bgcolor: dark ? '#14231b' : '#fcfcf8', bordercolor: grid, font: { color: dark ? '#edf3e8' : '#202d24' } },
       legend: { orientation: 'h', y: 1.1, x: 0 },
     };
     if (layoutMode === 'overlay') {
@@ -97,7 +97,7 @@ export function WaveformsSection({ run }: { run: RunManifest }) {
         y: 1.18,
         showarrow: false,
         xanchor: 'left',
-        font: { size: 11.5, color: dark ? '#e8ecf2' : '#23332d' },
+        font: { size: 11.5, color: dark ? '#edf3e8' : '#202d24' },
       });
     });
     return out;

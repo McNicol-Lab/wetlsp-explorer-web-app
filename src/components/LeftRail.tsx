@@ -8,15 +8,13 @@ import {
   AlertTriangle,
   Check,
   ChevronLeft,
+  FolderOpen,
   Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   Search,
   Settings as SettingsIcon,
   Sun,
   Trash2,
-  Waves,
 } from 'lucide-react';
 import { useAppStore, type SiteState } from '@/store/useAppStore';
 import { useImportActions } from './DropTarget';
@@ -28,7 +26,6 @@ const SEARCH_ABOVE = 5;
 
 export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
   const collapsed = useAppStore((s) => s.railCollapsed);
-  const toggle = useAppStore((s) => s.toggleRail);
   const view = useAppStore((s) => s.view);
   const setView = useAppStore((s) => s.setView);
   const siteOrder = useAppStore((s) => s.siteOrder);
@@ -49,38 +46,21 @@ export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
       className={clsx(
         'relative flex shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)]',
         'transition-[width] duration-150 ease-[var(--ease-calm)]',
-        collapsed ? 'w-[56px]' : 'w-[228px]',
+        collapsed ? 'w-[60px]' : 'w-[232px]',
       )}
     >
-      {/* Identity + collapse */}
-      <div className={clsx('flex h-12 shrink-0 items-center gap-2', collapsed ? 'justify-center px-2' : 'px-3')}>
-        {!collapsed && (
-          <>
-            <div className="grid h-6 w-6 shrink-0 place-items-center rounded-[6px] bg-[var(--accent)] text-[var(--accent-contrast)]">
-              <Waves size={14} strokeWidth={1.8} />
-            </div>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[-0.01em]">WetLSP Explorer</span>
-          </>
-        )}
-        <button
-          onClick={toggle}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-[var(--text-faint)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
-        >
-          {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-        </button>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
+      <div className={clsx('min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-4', collapsed ? 'px-2' : 'px-3')}>
         {/* Workspace */}
-        <nav aria-label="Views" className="space-y-px pt-1">
+        <SectionLabel collapsed={collapsed} first>
+          Workspace
+        </SectionLabel>
+        <nav aria-label="Views" className="space-y-1">
           {VIEWS.map((v, i) => (
             <NavItem
               key={v.id}
               collapsed={collapsed}
               active={view === v.id}
-              icon={<v.icon size={15} strokeWidth={1.8} />}
+              icon={<v.icon size={17} strokeWidth={1.6} />}
               label={v.label}
               hint={`⌘${i + 1}`}
               onClick={() => setView(v.id)}
@@ -94,12 +74,12 @@ export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
             onClick={openFolder}
             aria-label="Import a dataset folder"
             title="Import a dataset folder"
-            className="grid h-5 w-5 place-items-center rounded text-[var(--text-faint)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+            className="grid h-5 w-5 place-items-center rounded-[6px] text-[var(--text-faint)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
           >
             <Plus size={13} />
           </button>
         }>
-          Datasets
+          Sites
         </SectionLabel>
 
         {collapsed ? (
@@ -107,13 +87,13 @@ export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
             onClick={openFolder}
             aria-label="Import a dataset folder"
             title="Import a dataset folder"
-            className="mb-1 grid h-8 w-full place-items-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+            className="mb-1 grid h-9 w-full place-items-center rounded-[9px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
           >
             <Plus size={15} />
           </button>
         ) : (
           siteOrder.length > SEARCH_ABOVE && (
-            <label className="mb-1 flex h-7 items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-2 text-[12px] text-[var(--text-muted)] focus-within:border-[var(--accent)]">
+            <label className="mb-2 flex h-8 items-center gap-1.5 rounded-[9px] border border-[var(--border)] bg-[var(--bg-elevated)] px-2.5 text-[12px] text-[var(--text-muted)] focus-within:border-[var(--accent)]">
               <Search size={12} />
               <input
                 value={query}
@@ -127,17 +107,12 @@ export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
         )}
 
         {siteOrder.length === 0 && !collapsed && (
-          <button
-            onClick={openFolder}
-            className="w-full rounded-md px-2 py-1.5 text-left text-[12px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
-          >
-            No datasets loaded. <span className="text-[var(--accent)]">Import…</span>
-          </button>
+          <p className="px-3 py-1.5 text-[12px] text-[var(--text-faint)]">No sites imported yet.</p>
         )}
         {q && shown.length === 0 && (
-          <p className="px-2 py-1.5 text-[12px] text-[var(--text-faint)]">No match.</p>
+          <p className="px-3 py-1.5 text-[12px] text-[var(--text-faint)]">No match.</p>
         )}
-        <ul className="space-y-px">
+        <ul className="space-y-1">
           {shown.map((id) => (
             <SiteRow
               key={id}
@@ -150,17 +125,33 @@ export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
         </ul>
       </div>
 
-      {/* Utilities */}
-      <div className="shrink-0 space-y-px border-t border-[var(--border)] p-2">
+      {/* Import, then utilities */}
+      {!collapsed && (
+        <div className="shrink-0 px-3 pb-2">
+          <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+            <div className="text-[13px] font-medium tracking-[-0.01em]">Add a site</div>
+            <p className="mt-1 text-[12px] leading-snug text-[var(--text-muted)]">
+              Drop a WetLSP dataset folder anywhere, or choose one.
+            </p>
+            <button
+              onClick={openFolder}
+              className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--accent-fill)] px-3 text-[12.5px] font-medium text-[var(--accent-fill-text)] transition-[filter,transform] hover:brightness-[0.96] active:scale-[0.97]"
+            >
+              <FolderOpen size={13} /> Import folder
+            </button>
+          </div>
+        </div>
+      )}
+      <div className={clsx('shrink-0 space-y-1 border-t border-[var(--border)] py-2', collapsed ? 'px-2' : 'px-3')}>
         <NavItem
           collapsed={collapsed}
-          icon={dark ? <Sun size={15} strokeWidth={1.8} /> : <Moon size={15} strokeWidth={1.8} />}
+          icon={dark ? <Sun size={17} strokeWidth={1.6} /> : <Moon size={17} strokeWidth={1.6} />}
           label={dark ? 'Light theme' : 'Dark theme'}
           onClick={() => setTheme(dark ? 'light' : 'dark')}
         />
         <NavItem
           collapsed={collapsed}
-          icon={<SettingsIcon size={15} strokeWidth={1.8} />}
+          icon={<SettingsIcon size={17} strokeWidth={1.6} />}
           label="Settings"
           onClick={onOpenSettings}
         />
@@ -169,10 +160,20 @@ export function LeftRail({ onOpenSettings }: { onOpenSettings: () => void }) {
   );
 }
 
-function SectionLabel({ collapsed, children, action }: { collapsed: boolean; children: string; action?: React.ReactNode }) {
-  if (collapsed) return <div className="mx-2 my-3 border-t border-[var(--border)]" />;
+function SectionLabel({
+  collapsed,
+  children,
+  action,
+  first,
+}: {
+  collapsed: boolean;
+  children: string;
+  action?: React.ReactNode;
+  first?: boolean;
+}) {
+  if (collapsed) return first ? <div className="h-4" /> : <div className="mx-2 my-4 border-t border-[var(--border)]" />;
   return (
-    <div className="flex items-center justify-between px-2 pb-1 pt-5 text-[11px] font-medium text-[var(--text-faint)]">
+    <div className={clsx('eyebrow flex items-center justify-between px-0 pb-2.5', first ? 'pt-6' : 'pt-7')}>
       <span>{children}</span>
       {action}
     </div>
@@ -201,14 +202,14 @@ function NavItem({
       aria-current={active ? 'page' : undefined}
       title={collapsed ? `${label}${hint ? `  ${hint}` : ''}` : undefined}
       className={clsx(
-        'group flex h-8 w-full items-center gap-2.5 rounded-md text-[13px] transition-colors duration-150',
-        collapsed ? 'justify-center' : 'px-2',
+        'group flex h-10 w-full items-center gap-3 rounded-[10px] text-[13.5px] transition-colors duration-150',
+        collapsed ? 'justify-center' : 'px-3',
         active
-          ? 'bg-[var(--bg-active)] font-medium text-[var(--text)]'
+          ? 'bg-[var(--bg-hover)] font-medium text-[var(--accent)]'
           : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]',
       )}
     >
-      <span className={clsx('shrink-0', active && 'text-[var(--accent)]')}>{icon}</span>
+      <span className="shrink-0">{icon}</span>
       {!collapsed && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
       {!collapsed && hint && (
         <span className="text-[10.5px] tabular-nums text-[var(--text-faint)] opacity-0 transition-opacity group-hover:opacity-100">
@@ -253,6 +254,7 @@ function SiteRow({
   onSelect: () => void;
 }) {
   const removeSite = useAppStore((s) => s.removeSite);
+  const record = useAppStore((s) => s.catalogIndex.get(state.manifest.siteId));
   const [confirming, setConfirming] = useState(false);
   const { manifest } = state;
   const status = fileStatus(state);
@@ -278,8 +280,8 @@ function SiteRow({
           aria-label={manifest.siteId}
           aria-current={active ? 'true' : undefined}
           className={clsx(
-            'relative grid h-8 w-full place-items-center rounded-md text-[10.5px] font-semibold transition-colors',
-            active ? 'bg-[var(--bg-active)] text-[var(--text)]' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]',
+            'relative grid h-10 w-full place-items-center rounded-[10px] text-[10.5px] font-semibold transition-colors',
+            active ? 'bg-[var(--bg-hover)] text-[var(--text)]' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]',
           )}
         >
           {manifest.siteId.slice(0, 2).toUpperCase()}
@@ -293,25 +295,33 @@ function SiteRow({
     <li>
       <div
         className={clsx(
-          'group flex items-center gap-1 rounded-md pr-1 transition-colors',
-          active ? 'bg-[var(--bg-active)]' : 'hover:bg-[var(--bg-hover)]',
+          'group flex items-center gap-1 rounded-[10px] pr-1.5 transition-colors',
+          active ? 'bg-[var(--bg-hover)]' : 'hover:bg-[var(--bg-hover)]',
         )}
       >
         <button
           onClick={onSelect}
-          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pl-3 text-left"
           aria-current={active ? 'true' : undefined}
-          title={status.detail}
+          title={`${record?.site_name ? `${record.site_name}\n` : ''}${status.text}\n${status.detail}`}
         >
-          <span className={dot} />
           <span className="min-w-0 flex-1">
-            <span className={clsx('block truncate text-[13px]', active ? 'font-medium' : 'text-[var(--text-muted)]')}>
-              {manifest.siteId}
+            <span className="flex items-center gap-2">
+              <span className={clsx('truncate text-[13px]', active ? 'font-medium text-[var(--text)]' : 'text-[var(--text)]')}>
+                {manifest.siteId}
+              </span>
+              <span className={dot} />
             </span>
-            <span className={clsx('flex items-center gap-1 truncate text-[11px] tabular-nums', status.ok ? 'text-[var(--text-faint)]' : 'text-amber-600 dark:text-amber-400')}>
-              {!status.ok && <AlertTriangle size={10} />}
-              {status.text}
-            </span>
+            {status.ok ? (
+              <span className="mt-0.5 block truncate text-[12px] text-[var(--text-muted)]">
+                {[record?.site_name, record?.country].filter(Boolean).join(' · ') || status.text}
+              </span>
+            ) : (
+              <span className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-amber-600 dark:text-amber-400">
+                <AlertTriangle size={10} />
+                {status.text}
+              </span>
+            )}
           </span>
         </button>
 

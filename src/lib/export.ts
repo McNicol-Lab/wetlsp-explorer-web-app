@@ -66,7 +66,7 @@ export function timestampedName(parts: Array<string | number | null | undefined>
 
 /** Background colour to flatten exports onto, matching the current theme. */
 export function exportBackground(): string {
-  return document.documentElement.classList.contains('dark') ? '#0b0f14' : '#ffffff';
+  return document.documentElement.classList.contains('dark') ? '#0b1511' : '#ffffff';
 }
 
 export interface FigureCardOptions {
@@ -103,8 +103,8 @@ export function figureCard(canvases: HTMLCanvasElement[], opts: FigureCardOption
   const ctx = out.getContext('2d');
   if (!ctx) throw new Error('This browser would not give us a 2D canvas to export with.');
   const dark = isDarkColor(opts.background);
-  const ink = dark ? '#e8ecf2' : '#14181f';
-  const muted = dark ? '#98a3b3' : '#5b6270';
+  const ink = dark ? '#edf3e8' : '#202d24';
+  const muted = dark ? '#a6b7a6' : '#627061';
   const font = 'Inter, system-ui, sans-serif';
 
   ctx.fillStyle = opts.background;

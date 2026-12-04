@@ -17,6 +17,29 @@ export interface FigureView {
 
 export const IDENTITY_VIEW: FigureView = { k: 1, tx: 0, ty: 0 };
 
+export const MIN_ZOOM = 0.4;
+export const MAX_ZOOM = 40;
+
+/**
+ * Zoom by `factor`, keeping the point `anchor` (panel pixels from the plot's
+ * centre) fixed on screen. With no anchor the plot's centre stays put, as a
+ * map's +/− buttons do.
+ */
+export function zoomView(view: FigureView, factor: number, anchor: [number, number] = [0, 0]): FigureView {
+  const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.k * factor));
+  const f = k / view.k;
+  if (f === 1) return view;
+  return {
+    k,
+    tx: anchor[0] - f * (anchor[0] - view.tx),
+    ty: anchor[1] - f * (anchor[1] - view.ty),
+  };
+}
+
+export function isIdentityView(v: FigureView): boolean {
+  return Math.abs(v.k - 1) < 1e-6 && Math.abs(v.tx) < 0.5 && Math.abs(v.ty) < 0.5;
+}
+
 export interface Probe {
   col: number;
   row: number;
@@ -48,6 +71,8 @@ export const RasterFigure = forwardRef<
   const viewRef = useRef(view);
   viewRef.current = view;
   const dragRef = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+  const onViewRef = useRef(onView);
+  onViewRef.current = onView;
 
   useImperativeHandle(ref, () => ({ canvas: () => canvasRef.current }));
 
@@ -114,8 +139,8 @@ export const RasterFigure = forwardRef<
 
     if (!axes) return;
 
-    const gridColor = dark ? '#212a36' : '#e3e6ec';
-    const textColor = dark ? '#98a3b3' : '#666d7a';
+    const gridColor = dark ? '#26392c' : '#e2e7dc';
+    const textColor = dark ? '#a6b7a6' : '#627061';
     ctx.strokeStyle = gridColor;
     ctx.lineWidth = 1;
     ctx.strokeRect(rect.left + 0.5, rect.top + 0.5, rect.width - 1, rect.height - 1);
@@ -125,38 +150,33 @@ export const RasterFigure = forwardRef<
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
 
+    // Ticks sit on round values (1-2-5 steps) at their true positions, so the
+    // same coordinate gets the same label in every panel and view.
     const bbox = slice.bboxProjected;
-    const ticks = 4;
-    for (let i = 0; i <= ticks; i++) {
-      const fy = i / ticks;
-      const py = rect.top + fy * rect.height;
-      // Invert the screen position back through the transform to a data row.
-      const row = ((py - oy) / dh) * slice.height;
-      let label: string;
-      if (bbox) {
-        const y = bbox[3] - (row / slice.height) * (bbox[3] - bbox[1]);
-        label = Math.round(y).toLocaleString('en-US');
-      } else {
-        label = String(Math.round(row));
-      }
-      ctx.fillText(label, rect.left - 6, py);
-    }
+    const toX = (col: number) => (bbox ? bbox[0] + (col / slice.width) * (bbox[2] - bbox[0]) : col);
+    const toY = (row: number) => (bbox ? bbox[3] - (row / slice.height) * (bbox[3] - bbox[1]) : row);
+    const fromX = (x: number) => ox + ((bbox ? (x - bbox[0]) / (bbox[2] - bbox[0]) : x / slice.width) * dw);
+    const fromY = (y: number) => oy + ((bbox ? (bbox[3] - y) / (bbox[3] - bbox[1]) : y / slice.height) * dh);
+    const xs = niceTicks(toX(((rect.left - ox) / dw) * slice.width), toX(((rect.left + rect.width - ox) / dw) * slice.width), Math.max(2, Math.floor(rect.width / 110)));
+    const ys = niceTicks(toY(((rect.top + rect.height - oy) / dh) * slice.height), toY(((rect.top - oy) / dh) * slice.height), Math.max(2, Math.floor(rect.height / 80)));
 
+    ctx.strokeStyle = textColor;
+    ctx.beginPath();
+    for (const y of ys) {
+      const py = Math.round(fromY(y)) + 0.5;
+      ctx.moveTo(rect.left - 4, py);
+      ctx.lineTo(rect.left, py);
+      ctx.fillText(Math.round(y).toLocaleString('en-US'), rect.left - 7, py);
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (let i = 0; i <= ticks; i++) {
-      const fx = i / ticks;
-      const px = rect.left + fx * rect.width;
-      const colIdx = ((px - ox) / dw) * slice.width;
-      let label: string;
-      if (bbox) {
-        const x = bbox[0] + (colIdx / slice.width) * (bbox[2] - bbox[0]);
-        label = Math.round(x).toLocaleString('en-US');
-      } else {
-        label = String(Math.round(colIdx));
-      }
-      ctx.fillText(label, px, rect.top + rect.height + 6);
+    for (const x of xs) {
+      const px = Math.round(fromX(x)) + 0.5;
+      ctx.moveTo(px, rect.top + rect.height);
+      ctx.lineTo(px, rect.top + rect.height + 4);
+      ctx.fillText(Math.round(x).toLocaleString('en-US'), px, rect.top + rect.height + 7);
     }
+    ctx.stroke();
   }, [axes, baseFit, dark, plotRect, slice]);
 
   useEffect(() => {
@@ -170,6 +190,28 @@ export const RasterFigure = forwardRef<
     ro.observe(host);
     return () => ro.disconnect();
   }, [draw]);
+
+  // React registers wheel listeners as passive, so preventDefault there cannot
+  // stop the page from scrolling under the figure. Listen natively instead.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const box = host.getBoundingClientRect();
+      const rect = plotRect(box.width, box.height);
+      const anchor: [number, number] = [
+        e.clientX - box.left - (rect.left + rect.width / 2),
+        e.clientY - box.top - (rect.top + rect.height / 2),
+      ];
+      // Trackpad pinch arrives as ctrl+wheel with small deltas: scale it up.
+      const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      const factor = Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015));
+      onViewRef.current(zoomView(viewRef.current, factor, anchor));
+    };
+    host.addEventListener('wheel', onWheel, { passive: false });
+    return () => host.removeEventListener('wheel', onWheel);
+  }, [plotRect]);
 
   const probeAt = useCallback(
     (clientX: number, clientY: number): Probe | null => {
@@ -197,12 +239,25 @@ export const RasterFigure = forwardRef<
   return (
     <div
       ref={hostRef}
-      className="relative h-full w-full touch-none"
-      onWheel={(e) => {
+      className="relative h-full w-full touch-none rounded-[inherit] focus-visible:outline-offset-[-2px]"
+      tabIndex={0}
+      role="img"
+      aria-label={`${slice.layer} map. Scroll or press + and − to zoom, drag or use the arrow keys to pan, 0 to fit.`}
+      onKeyDown={(e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const v = viewRef.current;
+        const step = e.shiftKey ? 120 : 40;
+        let next: FigureView | null = null;
+        if (e.key === '+' || e.key === '=') next = zoomView(v, 1.5);
+        else if (e.key === '-' || e.key === '_') next = zoomView(v, 1 / 1.5);
+        else if (e.key === '0') next = IDENTITY_VIEW;
+        else if (e.key === 'ArrowLeft') next = { ...v, tx: v.tx + step };
+        else if (e.key === 'ArrowRight') next = { ...v, tx: v.tx - step };
+        else if (e.key === 'ArrowUp') next = { ...v, ty: v.ty + step };
+        else if (e.key === 'ArrowDown') next = { ...v, ty: v.ty - step };
+        if (!next) return;
         e.preventDefault();
-        const factor = Math.exp(-e.deltaY * 0.0015);
-        const next = Math.min(40, Math.max(0.4, viewRef.current.k * factor));
-        onView({ ...viewRef.current, k: next });
+        onView(next);
       }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -239,3 +294,15 @@ export const RasterFigure = forwardRef<
     </div>
   );
 });
+
+/** Round tick values (steps of 1, 2 or 5 × 10ⁿ) inside [lo, hi], about `target` of them. */
+export function niceTicks(lo: number, hi: number, target: number): number[] {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return [];
+  const raw = (hi - lo) / Math.max(1, target);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  const out: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.round(v / step) * step);
+  return out;
+}

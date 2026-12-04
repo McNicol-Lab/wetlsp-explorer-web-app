@@ -2,6 +2,7 @@
 import clsx from 'clsx';
 import type { ColorScale, RGBA } from '@/lib/colorscales';
 import { CODE } from '@/lib/phenoclass/constants';
+import type { DomainWindow } from '@/lib/phenoclass/domain';
 import type { RunManifest } from '@/lib/phenoclass/model';
 import { classColor, hexRgb, STATUS_COLORS } from '@/lib/phenoclass/palette';
 import { readRunFile } from '@/lib/phenoclass/storage';
@@ -96,17 +97,25 @@ export function sequentialScale(domain: [number, number], dark: boolean, discret
 const DISPLAY_CELLS = 4_000_000;
 
 /**
- * A display slice for `RasterFigure`. Full resolution unless the grid exceeds
- * 4 M cells, then modal (codes) or mean (fractions) pooled for display only;
- * statistics never come from this.
+ * A display slice for `RasterFigure`. Full resolution unless the shown area
+ * exceeds 4 M cells, then modal (codes) or mean (fractions) pooled for display
+ * only; statistics never come from this. With a `window` (regional runs) only
+ * that part of the grid is drawn, and cells outside the regions are blank.
  */
 export function displaySlice(
   layer: string,
   values: Uint8Array | Float32Array,
   run: RunManifest,
-  opts: { codes: boolean; nodataAsNaN?: number },
+  opts: { codes: boolean; nodataAsNaN?: number; window?: DomainWindow | null },
 ): RasterSlice {
-  const { width, height, geoTransform: g } = run.grid;
+  const { width: gridW, geoTransform: g } = run.grid;
+  const win = opts.window ?? null;
+  const col0 = win?.col0 ?? 0;
+  const row0 = win?.row0 ?? 0;
+  const width = win?.width ?? gridW;
+  const height = win?.height ?? run.grid.height;
+  // Value at a window cell; NaN (drawn transparent) outside the regions.
+  const at = (x: number, y: number) => (win && !win.inside[y * width + x] ? Number.NaN : values[(row0 + y) * gridW + col0 + x]);
   const n = width * height;
   const factor = n <= DISPLAY_CELLS ? 1 : Math.ceil(Math.sqrt(n / DISPLAY_CELLS));
   const ow = Math.ceil(width / factor);
@@ -119,14 +128,15 @@ export function displaySlice(
   for (let oy = 0; oy < oh; oy++) {
     for (let ox = 0; ox < ow; ox++) {
       let v: number;
-      if (factor === 1) v = values[oy * width + ox];
+      if (factor === 1) v = at(ox, oy);
       else if (opts.codes) {
         counts.clear();
         let best = Number.NaN;
         let bestN = 0;
         for (let y = oy * factor; y < Math.min(height, (oy + 1) * factor); y++) {
           for (let x = ox * factor; x < Math.min(width, (ox + 1) * factor); x++) {
-            const c = values[y * width + x];
+            const c = at(x, y);
+            if (Number.isNaN(c)) continue;
             const m = (counts.get(c) ?? 0) + 1;
             counts.set(c, m);
             if (m > bestN) {
@@ -141,7 +151,7 @@ export function displaySlice(
         let m = 0;
         for (let y = oy * factor; y < Math.min(height, (oy + 1) * factor); y++) {
           for (let x = ox * factor; x < Math.min(width, (ox + 1) * factor); x++) {
-            const c = values[y * width + x];
+            const c = at(x, y);
             if (Number.isFinite(c) && c !== opts.nodataAsNaN) {
               s += c;
               m++;
@@ -168,7 +178,9 @@ export function displaySlice(
     min: finite ? min : 0,
     max: finite ? max : 0,
     finiteCount: finite,
-    bboxProjected: rotated ? null : [g[0], g[3] + height * g[5], g[0] + width * g[1], g[3]],
+    bboxProjected: rotated
+      ? null
+      : [g[0] + col0 * g[1], g[3] + (row0 + height) * g[5], g[0] + (col0 + width) * g[1], g[3] + row0 * g[5]],
     bboxWgs84: null,
     downsample: factor,
   };
@@ -255,8 +267,8 @@ export function classFigureCard(
     return 0.299 * r + 0.587 * g + 0.114 * b;
   };
   const dark = lum(opts.background) < 128;
-  const ink = dark ? '#e8ecf2' : '#14181f';
-  const muted = dark ? '#98a3b3' : '#5b6270';
+  const ink = dark ? '#edf3e8' : '#202d24';
+  const muted = dark ? '#a6b7a6' : '#627061';
   const font = 'Inter, system-ui, sans-serif';
   ctx.fillStyle = opts.background;
   ctx.fillRect(0, 0, out.width, out.height);

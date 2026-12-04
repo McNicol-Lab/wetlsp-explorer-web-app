@@ -297,9 +297,9 @@ export function TimeSeriesView() {
         ...base,
         margin: { l: 0, r: 0, t: MODEBAR_BAND, b: 0 },
         scene: {
-          xaxis: { title: { text: 'Date' }, color: dark ? '#98a3b3' : '#666d7a' },
-          yaxis: { title: { text: 'Pixel' }, color: dark ? '#98a3b3' : '#666d7a' },
-          zaxis: { title: { text: 'EVI' }, color: dark ? '#98a3b3' : '#666d7a' },
+          xaxis: { title: { text: 'Date' }, color: dark ? '#a6b7a6' : '#627061' },
+          yaxis: { title: { text: 'Pixel' }, color: dark ? '#a6b7a6' : '#627061' },
+          zaxis: { title: { text: 'EVI' }, color: dark ? '#a6b7a6' : '#627061' },
           camera: { eye: { x: 1.5, y: -1.6, z: 0.85 } },
           aspectratio: { x: 1.9, y: 1, z: 0.55 },
         },
@@ -662,7 +662,7 @@ function buildLineTraces(
         x: rows.map((r) => r.date),
         y: rows.map((r) => r.mean),
         line: {
-          color: opts.individual ? (dark ? '#e8ecf2' : '#14181f') : seriesColor(name, dark),
+          color: opts.individual ? (dark ? '#edf3e8' : '#202d24') : seriesColor(name, dark),
           width: opts.individual ? 2.2 : 2.4,
           dash: opts.individual ? 'dash' : 'solid',
         },
