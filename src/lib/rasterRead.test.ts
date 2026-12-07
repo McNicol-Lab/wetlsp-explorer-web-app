@@ -9,7 +9,18 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readRaster } from './rasterRead';
-import { colorize, placeByCorners, poolMean, valueStats } from './overlay';
+import {
+  colorize,
+  colorizeClasses,
+  overlayClassColors,
+  overlayClasses,
+  placeByCorners,
+  poolMean,
+  prefersClasses,
+  valueStats,
+} from './overlay';
+import { CLASS_COLORS, STATUS_COLORS, geotiffPalette } from './phenoclass/palette';
+import { writeGeoTiff } from './phenoclass/geotiff';
 import { layerTransform } from './crs';
 
 const FIX = join(__dirname, '__fixtures__');
@@ -103,10 +114,77 @@ describe('overlay helpers', () => {
     expect(Array.from(rgba)).toEqual([0, 0, 0, 255, 0, 0, 0, 0, 255, 255, 255, 255]);
   });
 
+  it('finds classes only in small sets of whole numbers', () => {
+    expect(overlayClasses(Float32Array.from([3, 1, NaN, 3, 2]))).toEqual([1, 2, 3]);
+    expect(overlayClasses(Float32Array.from([1, 1.5]))).toBeNull();
+    expect(overlayClasses(Float32Array.from([NaN, NaN]))).toBeNull();
+    expect(overlayClasses(Float32Array.from({ length: 30 }, (_, i) => i))).toBeNull();
+    expect(prefersClasses(Float32Array.from({ length: 12 }, (_, i) => i))).toBe(true);
+    expect(prefersClasses(Float32Array.from({ length: 13 }, (_, i) => i))).toBe(false);
+  });
+
+  it('keeps Phenology Classes colours for a re-imported class GeoTIFF', () => {
+    const cls = overlayClassColors([1, 3, 253, 254], true);
+    expect(cls.map((c) => c.color)).toEqual([CLASS_COLORS[0], CLASS_COLORS[2], STATUS_COLORS.insufficient, STATUS_COLORS.ambiguous]);
+    expect(cls.map((c) => c.label)).toEqual(['Class 1', 'Class 3', 'Too few years', 'Tie']);
+    // QA-like 1–4 from any other raster is labelled by value, not as phenology classes.
+    expect(overlayClassColors([1, 2, 3, 4]).map((c) => c.label)).toEqual(['1', '2', '3', '4']);
+    // Other codes take palette slots in value order, labelled by value.
+    expect(overlayClassColors([11, 21, 42]).map((c) => [c.color, c.label])).toEqual([
+      [CLASS_COLORS[0], '11'],
+      [CLASS_COLORS[1], '21'],
+      [CLASS_COLORS[2], '42'],
+    ]);
+    // More classes than slots: distinct rainbow steps.
+    const many = overlayClassColors(Array.from({ length: 15 }, (_, i) => 100 + i));
+    expect(new Set(many.map((c) => c.color)).size).toBe(15);
+  });
+
+  it('colours classes flat and leaves missing or unlisted values transparent', () => {
+    const rgba = colorizeClasses(Float32Array.from([1, NaN, 2, 7]), [
+      { value: 1, color: '#ff0000', label: '1' },
+      { value: 2, color: '#00ff00', label: '2' },
+    ]);
+    expect(Array.from(rgba)).toEqual([255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0, 0]);
+  });
+
   it('reports no placement error for a lon/lat grid and some for a continental Albers one', () => {
     expect(placeByCorners([-122, 37, -121, 38], layerTransform(4326, 't')).errorM).toBe(0);
     const conus = placeByCorners([-2_300_000, 300_000, 2_200_000, 3_100_000], layerTransform(5070, 't'));
     expect(conus.errorM).toBeGreaterThan(10_000);
+  });
+});
+
+describe('re-importing a Phenology Classes GeoTIFF', () => {
+  it('reads class codes back as classes, with 0 as no data', async () => {
+    // 4 × 3 UTM 10N grid: classes 1–3, a tie (254) and two no-data cells (0).
+    const labels = Uint8Array.from([1, 1, 2, 0, 3, 3, 254, 2, 1, 0, 2, 3]);
+    const bytes = writeGeoTiff({
+      grid: { width: 4, height: 3, geoTransform: [500_000, 3, 0, 4_200_000, 0, -3], epsg: 32610, crsWkt: null, crsName: 'WGS 84 / UTM zone 10N' },
+      data: labels,
+      nodata: 0,
+      palette: geotiffPalette(3),
+      software: 'WetLSP Explorer',
+    });
+    const data = await readRaster('run_classes_2022.tif', bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    expect(Array.from(data.values).filter(Number.isNaN)).toHaveLength(2);
+    expect(overlayClasses(data.values)).toEqual([1, 2, 3, 254]);
+    expect(prefersClasses(data.values)).toBe(true);
+    expect(data.phenoclassExport).toBe(true);
+    expect(overlayClassColors(overlayClasses(data.values)!, data.phenoclassExport).map((c) => c.label)).toEqual(['Class 1', 'Class 2', 'Class 3', 'Tie']);
+  });
+
+  it('does not treat a count GeoTIFF without a colour table as classes of the classifier', async () => {
+    // Like consensus_valid_years.tif: counts 1–3, 255 outside the footprint, no palette.
+    const bytes = writeGeoTiff({
+      grid: { width: 2, height: 2, geoTransform: [500_000, 3, 0, 4_200_000, 0, -3], epsg: 32610, crsWkt: null, crsName: 'WGS 84 / UTM zone 10N' },
+      data: Uint8Array.from([1, 2, 3, 255]),
+      nodata: 255,
+      software: 'WetLSP Explorer',
+    });
+    const data = await readRaster('consensus_valid_years.tif', bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    expect(data.phenoclassExport).toBe(false);
+    expect(overlayClassColors(overlayClasses(data.values)!, data.phenoclassExport).map((c) => c.label)).toEqual(['1', '2', '3']);
   });
 });
 

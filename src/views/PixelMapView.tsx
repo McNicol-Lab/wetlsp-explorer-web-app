@@ -64,6 +64,8 @@ export function PixelMapView() {
   const colorByEvi = metric === 'evi';
   const compareYear = usePixelMetric((s) => s.compareYear);
   const setCompareYear = usePixelMetric((s) => s.setCompareYear);
+  // Hides the pixel dots in 2D and the Skyline columns in 3D; overlay, regions and selections stay.
+  const pixelsHidden = usePixelMetric((s) => !s.pixelsVisible);
   const [divider, setDivider] = useState(0.5);
   const [clipLon, setClipLon] = useState<number | null>(null);
   const [hexRadius, setHexRadius] = useState(24);
@@ -143,7 +145,7 @@ export function PixelMapView() {
     ? ts.year !== null && ncYears.includes(ts.year) ? ts.year : (ncYears[ncYears.length - 1] ?? null)
     : ts.year;
   const compareChoices = (isLayer ? ncYears : (site?.facts?.years ?? [])).filter((y) => y !== yearA);
-  const comparing = compareYear !== null && compareChoices.includes(compareYear) && metric !== 'none' && !mode3d;
+  const comparing = compareYear !== null && compareChoices.includes(compareYear) && metric !== 'none' && !mode3d && !pixelsHidden;
 
   const layerA = useAsyncData<PixelLayerValues | null>(
     async ({ signal, onProgress }) =>
@@ -241,6 +243,7 @@ export function PixelMapView() {
       // Packed attributes, not one object per pixel: GF-Guy has 1.3 M pixels.
       const evi = meanRange ? new Float32Array(n) : null;
       if (evi) for (let i = 0; i < n; i++) evi[i] = means.data?.get(geometry.pixelId[i]) ?? 0;
+      if (pixelsHidden) return overlayLayer ? [overlayLayer] : [];
       return [
         ...(overlayLayer ? [overlayLayer] : []),
         new HexagonLayer({
@@ -273,8 +276,8 @@ export function PixelMapView() {
 
     const baseColors = metric === 'none' ? null : colorsA;
 
-    const out: Layer[] = [
-      ...under,
+    const out: Layer[] = [...under];
+    if (!pixelsHidden) out.push(
       new ScatterplotLayer({
         id: 'all-pixels',
         data: {
@@ -293,7 +296,7 @@ export function PixelMapView() {
         autoHighlight: true,
         highlightColor: [255, 255, 255, 200],
       }),
-    ];
+    );
     if (comparing && colorsB && clipLon !== null) {
       // The comparison year, clipped to the right of the divider: same pixels, same scale.
       out.push(
@@ -358,11 +361,12 @@ export function PixelMapView() {
     }
 
     return [...out, ...over];
-  }, [geometry, positions, selection, plotted, dark, mode3d, hexRadius, means.data, meanRange, subset, siteSpanMeters, overlayLayer, regionStack, metric, colorsA, colorsB, comparing, clipLon]);
+  }, [geometry, positions, selection, plotted, dark, mode3d, hexRadius, means.data, meanRange, subset, siteSpanMeters, overlayLayer, regionStack, metric, colorsA, colorsB, comparing, clipLon, pixelsHidden]);
 
   const onPick = useCallback(
     (info: PickingInfo) => {
-      if (tool !== 'point' || !geometry || mode3d) return;
+      // Hidden pixels cannot be clicked: nothing on screen says which one would be picked.
+      if (tool !== 'point' || !geometry || mode3d || pixelsHidden) return;
       const map = mapRef.current?.map();
       // Some interleaved GPU backends draw binary scatter attributes correctly
       // but return an empty picking buffer. Fall back to the same map transform
@@ -375,7 +379,7 @@ export function PixelMapView() {
       togglePixel(id);
       setFocusedPixel(id);
     },
-    [tool, geometry, mode3d, togglePixel, setFocusedPixel],
+    [tool, geometry, mode3d, pixelsHidden, togglePixel, setFocusedPixel],
   );
 
   const finishShape = useCallback(
@@ -501,7 +505,7 @@ export function PixelMapView() {
       className="relative h-full w-full card overflow-hidden"
     >
       <DrawOverlay tool={tool} map={map} onShape={finishShape} />
-      {!mode3d && metric !== 'none' && (
+      {!mode3d && !pixelsHidden && metric !== 'none' && (
         <MetricLegend
           label={isLayer ? metric : `mean ${ts.series[0] ?? 'spline'} EVI`}
           years={comparing ? `${yearA} | ${compareYear}` : String(yearA ?? '')}
@@ -519,7 +523,7 @@ export function PixelMapView() {
       {comparing && valuesB.loading && (
         <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2"><Chip className="bg-[var(--bg-elevated)]">Reading {compareYear}…</Chip></div>
       )}
-      {bubble && metric !== 'none' && !mode3d && (
+      {bubble && metric !== 'none' && !mode3d && !pixelsHidden && (
         <MetricBubble
           key={focusedPixel}
           map={map}
@@ -583,7 +587,7 @@ export function PixelMapView() {
               { value: '3d', label: 'Skyline' },
             ]}
           />
-          {!mode3d && metric !== 'none' && compareChoices.length > 0 && site && (
+          {!mode3d && !pixelsHidden && metric !== 'none' && compareChoices.length > 0 && site && (
             <CompareYears
               manifest={site.manifest}
               metric={metric}

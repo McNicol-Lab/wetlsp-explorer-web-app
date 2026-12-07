@@ -79,6 +79,10 @@ export async function readGeoTiff(
     values[i] = (noData !== null && v === noData) || !Number.isFinite(v) ? NaN : v;
   }
   if (factor > 1) notes.push(`Shown at 1/${factor} resolution (nearest cell) to stay responsive.`);
+  // Phenology Classes exports carry this app's Software tag and a colour table.
+  const dir = image.fileDirectory;
+  const software = dir.hasTag('Software') ? String((await dir.loadValue('Software')) ?? '') : '';
+  const phenoclassExport = software.startsWith('WetLSP Explorer') && dir.hasTag('ColorMap');
 
   const place = placeByCorners([bbox[0], bbox[1], bbox[2], bbox[3]], tr);
   return {
@@ -101,6 +105,7 @@ export async function readGeoTiff(
     bboxWgs84: place.bboxWgs84,
     placementErrorM: place.errorM,
     notes,
+    phenoclassExport,
   };
 }
 

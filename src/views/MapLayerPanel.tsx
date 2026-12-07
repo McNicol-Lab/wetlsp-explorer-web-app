@@ -6,14 +6,14 @@
  * and a layer whose cells all hold one value is flagged.
  */
 import clsx from 'clsx';
-import { Columns2 } from 'lucide-react';
+import { Columns2, Eye, EyeOff } from 'lucide-react';
 import type { ColorScale } from '@/lib/colorscales';
 import { GREENNESS_RAMP, rampToCssGradient } from '@/lib/colorscales';
 import { layerInfo } from '@/lib/layers';
 import { describeState, layerStateOf, useLayerAvailability } from '@/lib/layerAvailability';
 import { formatCount, formatValue } from '@/lib/format';
 import type { SiteManifest } from '@/lib/types';
-import { Card } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { useActiveSite, useAppStore } from '@/store/useAppStore';
 import { PIXEL_LAYERS, usePixelMetric } from './pixelMetric';
 
@@ -23,6 +23,8 @@ export function LayersCard() {
   const ts = useAppStore((s) => s.timeseries);
   const metric = usePixelMetric((s) => s.metric);
   const setMetric = usePixelMetric((s) => s.setMetric);
+  const pixelsVisible = usePixelMetric((s) => s.pixelsVisible);
+  const setPixelsVisible = usePixelMetric((s) => s.setPixelsVisible);
   const manifest = site?.manifest ?? null;
   const ncYears = [...new Set(manifest?.netcdf.map((f) => f.year) ?? [])].sort((a, b) => a - b);
   const ncYear = ts.year !== null && ncYears.includes(ts.year) ? ts.year : (ncYears[ncYears.length - 1] ?? null);
@@ -32,8 +34,31 @@ export function LayersCard() {
   const series = ts.series[0] ?? 'spline';
 
   return (
-    <Card title="Layers" subtitle="What colours the pixels">
-      <ul className="-mx-2 space-y-px" role="radiogroup" aria-label="Pixel colour">
+    <Card
+      title="Layers"
+      subtitle={pixelsVisible ? 'What colours the pixels' : 'Pixels hidden'}
+      actions={
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={pixelsVisible ? 'Hide pixels' : 'Show pixels'}
+          aria-pressed={!pixelsVisible}
+          title={pixelsVisible ? 'Hide the pixels to see the basemap or a raster overlay underneath' : 'Show the pixels again'}
+          onClick={() => setPixelsVisible(!pixelsVisible)}
+        >
+          {pixelsVisible ? <Eye size={13} /> : <EyeOff size={13} />}
+        </Button>
+      }
+    >
+      {!pixelsVisible && (
+        <p className="mb-2 text-[11.5px] leading-snug text-[var(--text-muted)]">
+          Pixels are off, in 2D and in Skyline. Regions, selected pixels and the raster overlay still show.{' '}
+          <button className="font-medium text-[var(--accent)] underline-offset-2 hover:underline" onClick={() => setPixelsVisible(true)}>
+            Show pixels
+          </button>
+        </p>
+      )}
+      <ul className={clsx('-mx-2 space-y-px', !pixelsVisible && 'opacity-60')} role="radiogroup" aria-label="Pixel colour">
         <Option active={metric === 'none'} onClick={() => setMetric('none')} label="Plain" note="no colour" />
         <Option
           active={metric === 'evi'}

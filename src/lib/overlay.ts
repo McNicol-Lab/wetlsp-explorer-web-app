@@ -6,8 +6,10 @@
  * cell budget, a robust colour range, colouring, and placing the grid by its
  * four corners with an estimate of how far that placement can be off.
  */
-import { GREENNESS_RAMP, TIMING_RAMP, VIRIDIS_RAMP, sampleRamp } from './colorscales';
+import { GREENNESS_RAMP, TIMING_RAMP, VIRIDIS_RAMP, hexToRgb, rgbToHex, sampleRamp } from './colorscales';
 import type { LayerTransform } from './crs';
+import { CODE } from './phenoclass/constants';
+import { CLASS_COLORS, STATUS_COLORS, classColor, classLabel } from './phenoclass/palette';
 
 export interface RasterOverlayData {
   /** File name as imported. */
@@ -42,16 +44,102 @@ export interface RasterOverlayData {
   /** Largest gap, in metres, between corner placement and true reprojection. */
   placementErrorM: number;
   notes: string[];
+  /**
+   * A Phenology Classes GeoTIFF written by this app (its Software tag and a
+   * colour table): its codes are classes 1–9, 253 and 254, not arbitrary numbers.
+   */
+  phenoclassExport?: boolean;
 }
 
-export type OverlayRamp = 'viridis' | 'greens' | 'rainbow' | 'greys';
+/** `classes` is discrete: one flat colour per distinct value; the rest are continuous. */
+export type OverlayRamp = 'viridis' | 'greens' | 'rainbow' | 'greys' | 'classes';
 
 export const OVERLAY_RAMPS: Record<OverlayRamp, string[]> = {
   viridis: VIRIDIS_RAMP,
   greens: GREENNESS_RAMP,
   rainbow: TIMING_RAMP,
   greys: ['#000000', '#ffffff'],
+  classes: CLASS_COLORS,
 };
+
+/** Most distinct values the discrete scale will colour; beyond this it is a continuous field. */
+export const MAX_OVERLAY_CLASSES = 24;
+
+/** Distinct values at or under this count open in the discrete scale. */
+const AUTO_CLASSES = 12;
+
+/**
+ * Sorted distinct values when every finite value is a whole number and there
+ * are at most `max` of them, else null (a continuous field, or values that
+ * were block-averaged and are no longer class codes).
+ */
+export function overlayClasses(values: Float32Array, max = MAX_OVERLAY_CLASSES): number[] | null {
+  const seen = new Set<number>();
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (!Number.isFinite(v)) continue;
+    if (!Number.isInteger(v)) return null;
+    if (!seen.has(v)) {
+      seen.add(v);
+      if (seen.size > max) return null;
+    }
+  }
+  return seen.size ? [...seen].sort((a, b) => a - b) : null;
+}
+
+/** Whether a fresh import should open in the discrete scale. */
+export function prefersClasses(values: Float32Array): boolean {
+  return overlayClasses(values, AUTO_CLASSES) !== null;
+}
+
+/** True when every code is a Phenology Classes code (classes 1–9, tie, too few years). */
+function isPhenoclassCodes(classes: number[]): boolean {
+  return classes.every((c) => (c >= 1 && c <= CLASS_COLORS.length) || c === CODE.AMBIGUOUS || c === CODE.INSUFFICIENT);
+}
+
+export interface OverlayClass {
+  value: number;
+  color: string;
+  label: string;
+}
+
+/**
+ * Colour and label per class. Phenology Classes exports keep the classifier's
+ * colours (class 3 is the same colour as in the Phenology Classes view);
+ * other categorical rasters take the categorical palette in value order, or
+ * evenly spaced rainbow steps when there are more classes than it has slots.
+ */
+export function overlayClassColors(classes: number[], phenoclassExport = false): OverlayClass[] {
+  if (phenoclassExport && isPhenoclassCodes(classes)) {
+    return classes.map((value) => ({
+      value,
+      color:
+        value === CODE.AMBIGUOUS ? STATUS_COLORS.ambiguous : value === CODE.INSUFFICIENT ? STATUS_COLORS.insufficient : classColor(value),
+      label: classLabel(value),
+    }));
+  }
+  const n = classes.length;
+  return classes.map((value, i) => ({
+    value,
+    color: n <= CLASS_COLORS.length ? CLASS_COLORS[i] : rgbToHex(sampleRamp(TIMING_RAMP, n === 1 ? 0.5 : i / (n - 1))),
+    label: String(value),
+  }));
+}
+
+/** RGBA pixels for a categorical grid; NaN cells and values without a class are transparent. */
+export function colorizeClasses(values: Float32Array, classes: OverlayClass[]): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(values.length * 4);
+  const lut = new Map(classes.map((c) => [c.value, hexToRgb(c.color)]));
+  for (let i = 0; i < values.length; i++) {
+    const c = lut.get(values[i]);
+    if (!c) continue;
+    out[i * 4] = c[0];
+    out[i * 4 + 1] = c[1];
+    out[i * 4 + 2] = c[2];
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
 
 /** Mean of the finite values in each `factor × factor` block. */
 export function poolMean(

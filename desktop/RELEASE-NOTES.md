@@ -1,3 +1,11 @@
+**New in v1.8.0**
+
+- Pixel Map: the eye button on the **Layers** card hides the pixels completely, in 2D and in Skyline, so the basemap or a raster overlay shows underneath. Regions and selected pixels stay on the map. Click it again to bring the pixels back.
+- Raster overlay: a new discrete **Classes** colour scale gives each class value one flat colour and lists the classes in a legend. It needs whole-number values, at most 24 of them. A Phenology Classes GeoTIFF opens with this scale and keeps the classifier's colours, including Tie and Too few years. The continuous scales are unchanged.
+- README: the WetLSP data citation now gives the dataset DOI, doi:10.15485/17430153 (ESS-DIVE).
+
+---
+
 **New in v1.7.0**
 
 - A refreshed look across the app: a workspace header on every view, a simpler sidebar with your sites, and a lighter palette with lime highlights. Dark mode follows the same design.
