@@ -27,7 +27,18 @@ import {
   summarizeLayers,
   type ShapeLayerSummary,
 } from '@/lib/regions';
-import { OVERLAY_RAMPS, colorize, type OverlayRamp } from '@/lib/overlay';
+import {
+  MAX_OVERLAY_CLASSES,
+  OVERLAY_RAMPS,
+  colorize,
+  colorizeClasses,
+  overlayClassColors,
+  overlayClasses,
+  prefersClasses,
+  type OverlayClass,
+  type OverlayRamp,
+  type RasterOverlayData,
+} from '@/lib/overlay';
 import { hexToRgb, rampToCssGradient } from '@/lib/colorscales';
 import { downloadBlob, downloadCsv, timestampedName } from '@/lib/export';
 import { formatCount, formatValue } from '@/lib/format';
@@ -114,7 +125,7 @@ export function useMapLayerImport(geometry: PixelGeometry | null) {
       setBusy(`Reading ${file.name}`);
       try {
         const data = await readRasterOverlay(file);
-        setOverlay({ file, data, visible: true, opacity: 0.75, ramp: 'viridis', range: null });
+        setOverlay({ file, data, visible: true, opacity: 0.75, ramp: prefersClasses(data.values) ? 'classes' : 'viridis', range: null });
         const pixels = geometry ? overlapCount(geometry, data.bboxWgs84) : 0;
         toast({
           kind: pixels > 0 ? 'success' : 'warning',
@@ -471,6 +482,21 @@ function labelPoint(r: Region, g: PixelGeometry): [number, number] {
   return n ? [x / n, y / n] : (r.polygons[0]?.[0]?.[0] as [number, number]) ?? [0, 0];
 }
 
+/** The overlay's classes, or null when its values are not a small set of whole numbers. */
+const classCache = new WeakMap<RasterOverlayData, OverlayClass[] | null>();
+export function overlayClassesOf(data: RasterOverlayData): OverlayClass[] | null {
+  if (!classCache.has(data)) {
+    const classes = overlayClasses(data.values);
+    classCache.set(data, classes ? overlayClassColors(classes, data.phenoclassExport) : null);
+  }
+  return classCache.get(data) ?? null;
+}
+
+/** The scale actually drawn: discrete falls back to Viridis when the values are not classes. */
+function effectiveRamp(ramp: OverlayRamp, data: RasterOverlayData): OverlayRamp {
+  return ramp === 'classes' && !overlayClassesOf(data) ? 'viridis' : ramp;
+}
+
 /** The raster overlay as a bitmap pinned at its four corners. */
 export function useOverlayLayer(): Layer | null {
   const overlay = useOverlay();
@@ -482,7 +508,10 @@ export function useOverlayLayer(): Layer | null {
     canvas.height = data.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    const rgba = colorize(data.values, OVERLAY_RAMPS[ramp], range ?? [data.p2, data.p98]);
+    const classes = effectiveRamp(ramp, data) === 'classes' ? overlayClassesOf(data) : null;
+    const rgba = classes
+      ? colorizeClasses(data.values, classes)
+      : colorize(data.values, OVERLAY_RAMPS[effectiveRamp(ramp, data)], range ?? [data.p2, data.p98]);
     ctx.putImageData(new ImageData(rgba as unknown as Uint8ClampedArray<ArrayBuffer>, data.width, data.height), 0, 0);
     return canvas;
     // Re-colour only when the data, ramp or range change, not on opacity.
@@ -511,7 +540,9 @@ export function layerTooltip(info: PickingInfo, overlay: ReturnType<typeof useOv
     const { data } = overlay;
     if (col < 0 || row < 0 || col >= data.width || row >= data.height) return null;
     const v = data.values[row * data.width + col];
-    return `<b>${data.variable}</b>${data.units ? ` (${data.units})` : ''}<br/>${Number.isFinite(v) ? formatValue(v, 4) : 'no data'}`;
+    const cls = effectiveRamp(overlay.ramp, data) === 'classes' ? overlayClassesOf(data)?.find((c) => c.value === v) : undefined;
+    const text = !Number.isFinite(v) ? 'no data' : cls && !cls.label.includes(String(v)) ? `${cls.label} (${formatValue(v, 4)})` : cls ? cls.label : formatValue(v, 4);
+    return `<b>${data.variable}</b>${data.units ? ` (${data.units})` : ''}<br/>${text}`;
   }
   if (info.layer?.id === 'region-polygons' && info.object) {
     const r = (info.object as { region: Region }).region;
@@ -705,11 +736,19 @@ export function OverlayCard() {
 
   const { data } = overlay;
   const range = overlay.range ?? [data.p2, data.p98];
+  const classes = overlayClassesOf(data);
+  const ramp = effectiveRamp(overlay.ramp, data);
   const switchTo = async (choice: string) => {
     setSwitching(true);
     try {
       const next = await readRasterOverlay(overlay.file, { choice });
-      updateOverlay({ data: next, range: null });
+      // The ramp as it is now, not when the read started: it may have been changed meanwhile.
+      const { activeSiteId, overlays } = useAppStore.getState();
+      const current = (activeSiteId ? overlays[activeSiteId]?.ramp : undefined) ?? overlay.ramp;
+      // Discrete stays on while the new band still has classes; a categorical band opens discrete.
+      const ramp: OverlayRamp =
+        current === 'classes' ? (overlayClasses(next.values) ? 'classes' : 'viridis') : prefersClasses(next.values) ? 'classes' : current;
+      updateOverlay({ data: next, range: null, ramp });
     } catch (err) {
       toast({ kind: 'error', title: `${choice} could not be read`, detail: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -753,15 +792,34 @@ export function OverlayCard() {
           <Slider min={0} max={1} step={0.05} value={overlay.opacity} onChange={(v) => updateOverlay({ opacity: v })} />
         </Field>
         <Field label="Colours" htmlFor="overlay-ramp">
-          <Select id="overlay-ramp" value={overlay.ramp} onChange={(e) => updateOverlay({ ramp: e.target.value as OverlayRamp })}>
-            <option value="viridis">Viridis</option>
-            <option value="greens">Greens</option>
-            <option value="rainbow">Rainbow (timing)</option>
-            <option value="greys">Greys</option>
+          <Select id="overlay-ramp" value={ramp} onChange={(e) => updateOverlay({ ramp: e.target.value as OverlayRamp })}>
+            <optgroup label="Continuous">
+              <option value="viridis">Viridis</option>
+              <option value="greens">Greens</option>
+              <option value="rainbow">Rainbow (timing)</option>
+              <option value="greys">Greys</option>
+            </optgroup>
+            <optgroup label="Discrete">
+              <option value="classes" disabled={!classes}>
+                {classes ? `Classes (${classes.length} values)` : `Classes (needs ≤ ${MAX_OVERLAY_CLASSES} whole-number values)`}
+              </option>
+            </optgroup>
           </Select>
+          {ramp === 'classes' && classes ? (
+            <ul className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] text-[var(--text-muted)]" aria-label="Overlay classes">
+              {classes.map((c) => (
+                <li key={c.value} className="flex min-w-0 items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: c.color }} />
+                  <span className="truncate">{c.label}</span>
+                  {!c.label.includes(String(c.value)) && <span className="tabular-nums text-[var(--text-faint)]">{c.value}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+          <>
           <div className="mt-1.5 flex items-center gap-2 text-[11px] tabular-nums text-[var(--text-muted)]">
             <span>{formatValue(range[0], 3)}</span>
-            <span className="h-2 flex-1 rounded-full" style={{ background: rampToCssGradient(OVERLAY_RAMPS[overlay.ramp]) }} />
+            <span className="h-2 flex-1 rounded-full" style={{ background: rampToCssGradient(OVERLAY_RAMPS[ramp]) }} />
             <span>{formatValue(range[1], 3)}</span>
           </div>
           <div className="mt-1 flex gap-3 text-[11px]">
@@ -778,6 +836,8 @@ export function OverlayCard() {
               Full range
             </button>
           </div>
+          </>
+          )}
         </Field>
         <dl className="space-y-0.5 text-[11.5px] text-[var(--text-muted)]">
           <div>

@@ -116,11 +116,16 @@ export const PIXEL_LAYERS = ['OGI', '50PCGI', 'OGMx', 'Peak', 'OGD', '50PCGD', '
 export const usePixelMetric = create<{
   metric: string;
   compareYear: number | null;
+  /** False hides the pixel dots on the 2D map; regions, selections and the overlay still draw. */
+  pixelsVisible: boolean;
   setMetric: (m: string) => void;
   setCompareYear: (y: number | null) => void;
+  setPixelsVisible: (v: boolean) => void;
 }>((set) => ({
   metric: 'evi',
   compareYear: null,
+  pixelsVisible: true,
   setMetric: (metric) => set({ metric }),
   setCompareYear: (compareYear) => set({ compareYear }),
+  setPixelsVisible: (pixelsVisible) => set({ pixelsVisible }),
 }));
